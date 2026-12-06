@@ -1,5 +1,6 @@
 import { createListenerMiddleware, isAnyOf, TaskAbortError } from '@reduxjs/toolkit'
 import { addUserMessage, setActiveThreadStatus, abortPlan } from '../state/chat/reducer';
+import { usesV2Planner } from '../state/settings/reducer';
 import { simplePlan } from './simplePlan';
 import { cotPlan } from './cotPlan';
 import type { RootState, AppDispatch } from '../state/store';
@@ -20,8 +21,7 @@ function shouldContinue(getState: () => RootState) {
   const lastMessage = messageHistory[messageHistory.length - 1]
 
   // For V2 API: check if should continue
-  const useV2Api = state.settings.useV2API && state.settings.drMode
-  if (useV2Api) {
+  if (usesV2Planner(state.settings)) {
     // Check if there are any unfinished tool messages (TODO status)
     const hasUnfinishedTools = messageHistory.some(
       (msg) => msg.role === 'tool' && !msg.action.finished

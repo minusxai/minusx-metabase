@@ -1,6 +1,7 @@
 
 import { planActions, researchMode } from '../helpers/LLM';
 import _ from 'lodash';
+import { usesV2Planner } from '../state/settings/reducer';
 import { getState } from '../state/store';
 import chat from '../chat/chat';
 import { getLLMContextFromState } from './utils';
@@ -21,11 +22,9 @@ export async function simplePlan(signal: AbortSignal, plannerConfig: SimplePlann
   const conversationID = activeThread.id;
   const deepResearch = state.settings.drMode ? 'deepResearchPlanner' : 'simple' as researchMode
 
-  // Check if we should use V2 API
-  const useV2Api = state.settings.useV2API && deepResearch === 'deepResearchPlanner'
-
-  if (useV2Api) {
-    // Use V2 API
+  if (usesV2Planner(state.settings)) {
+    // V2 starts or advances a conversation on every request. Only send submitted turns.
+    if (isPrewarm) return
     const prompts = {
       system: plannerConfig.systemPrompt,
       user: plannerConfig.userPrompt,
