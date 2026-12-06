@@ -1,3 +1,4 @@
+import { configs } from '../../constants'
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { MetabaseModel } from 'apps/types';
 import type { PayloadAction } from '@reduxjs/toolkit'
@@ -119,6 +120,10 @@ interface Settings {
   userTeams: TeamInfo[]
 }
 
+export function usesV2Planner(settings: Settings) {
+  return !configs.IS_DEV || (settings.drMode && settings.useV2API)
+}
+
 const initialState: Settings = {
   isLocal: false,
   uploadLogs: true,
@@ -152,7 +157,7 @@ const initialState: Settings = {
   metadataProcessingCache: {},
   manuallyLimitContext: false,
   useV2States: true,
-  useV2API: false,
+  useV2API: !configs.IS_DEV,
   availableAssets: [],
   selectedAssetId: null,
   assetsLoading: false,
