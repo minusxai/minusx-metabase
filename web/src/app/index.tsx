@@ -9,10 +9,11 @@ import { RootState, store } from '../state/store';
 import { setAppRecording, setIframeInfo, updateIsAppOpen } from '../state/settings/reducer';
 import { dispatch } from '../state/dispatch';
 import { setEmbedConfigs } from '../state/configs/reducer';
-import { log, queryDOMMap, setMinusxMode, toggleMinusXRoot, queryURL, forwardToTab, gdocRead, gdocWrite, gdocImage, gdocReadSelected, captureVisibleTab, getPendingMessage, gsheetSetUserToken} from './rpc';
+import { log, queryDOMMap, setMinusxMode, toggleMinusXRoot, queryURL, forwardToTab, gdocRead, gdocWrite, gdocImage, gdocReadSelected, captureVisibleTab, getPendingMessage} from './rpc';
 import _, { get, isEqual, pick, set } from 'lodash';
 import { configs } from '../constants';
-import { setAxiosJwt } from './api';
+import axios from 'axios';
+import { attachSessionAuth } from './api/sessionAuth';
 import { ToastContainer } from './toast';
 import { interruptPlan, setActiveThreadStatus } from '../state/chat/reducer';
 import { initEventCapture, initEventListener } from '../tracking/init';
@@ -175,6 +176,7 @@ const useInitArgs = (cb: Function, args: any[]) => {
     }
 }
 
+attachSessionAuth(axios, configs.SERVER_BASE_URL, () => store.getState().auth.session_jwt);
 const persistor = persistStore(store);
 
 interface GlobalData extends IframeInfoWeb {
@@ -188,10 +190,8 @@ function ProviderApp() {
     const tool = getParsedIframeInfo().tool
     const toolVersion = getParsedIframeInfo().toolVersion
     const extId = getParsedIframeInfo().r
-    const isGSheets = tool == 'google' && toolVersion == 'sheets'
     const profileId = useSelector((state: RootState) => state.auth.profile_id)
     const email = useSelector((state: RootState) => state.auth.email)
-    const session_jwt = useSelector((state: RootState) => state.auth.session_jwt)
     const isAppOpen = useSelector((state: RootState) => state.settings.isAppOpen)
    
     const ref = useRef<HTMLInputElement>(null)
@@ -218,18 +218,6 @@ function ProviderApp() {
                 })
         }
     }, [])
-    useInitArgs(() => {
-        if (session_jwt) {
-            setAxiosJwt(session_jwt) 
-        }
-        if (isGSheets) {
-            if (session_jwt) {
-                gsheetSetUserToken(session_jwt)
-            } else {
-                gsheetSetUserToken('')
-            }
-        }
-    }, [session_jwt])
     useInitArgs(() => {
         const globalData: GlobalData = {
             IS_DEV: String(configs.IS_DEV),
