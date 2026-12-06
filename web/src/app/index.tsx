@@ -25,7 +25,6 @@ import { useAppFromExternal } from './rpc';
 import { Button } from '@chakra-ui/react';
 import { convertToMarkdown } from '../helpers/LLM/remote';
 import { setInstructions } from '../state/thumbnails/reducer';
-import { IntercomProvider, useIntercom } from 'react-use-intercom';
 import { endTranscript, storeTranscripts } from '../helpers/recordings';
 import { onNativeEvent } from '../helpers/nativeEvents';
 import { onMBSubscription, subscribeMB } from 'apps';
@@ -362,18 +361,14 @@ Image:
     </div>
 }
 
-const INTERCOM_APP_ID = 'iiqgdpva'
-
 function RootApp() {
     return (
         <Provider store={store}>
             <PersistGate loading={null} persistor={persistor}>
-                <IntercomProvider appId={INTERCOM_APP_ID}>
-                    <ChakraContext>
-                        {/* <DebugComponent /> */}
-                        <ProviderApp />
-                    </ChakraContext>
-                </IntercomProvider>
+                <ChakraContext>
+                    {/* <DebugComponent /> */}
+                    <ProviderApp />
+                </ChakraContext>
             </PersistGate>
         </Provider>
     ) 

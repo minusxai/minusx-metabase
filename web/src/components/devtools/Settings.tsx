@@ -15,7 +15,6 @@ import { captureEvent, GLOBAL_EVENTS } from '../../tracking';
 import CreditsPill from '../common/CreditsPill';
 import { SettingsBlock } from '../common/SettingsBlock';
 import { getApp } from '../../helpers/app';
-import { SupportButton } from '../common/Support'
 import { useGetUserStateQuery } from '../../app/api/userStateApi'
 import { BiBookBookmark } from 'react-icons/bi'
 import { getParsedIframeInfo } from '../../helpers/origin'
@@ -353,14 +352,6 @@ const SettingsPage = () => {
         </HStack>
       </SettingsBlock> : null } */}
       <SettingsBlock title="Support">
-        <HStack justifyContent={"space-between"}>
-          <HStack>
-            <Text color={"minusxBW.800"} fontSize="sm">Live Support </Text>
-            {/* <BsDiscord size={18} color={"minusxBW.800"} /> */}
-          </HStack>
-          {/* <IconButton size="sm" colorScheme={"minusxGreen"} variant="ghost" aria-label="See Prompts" icon={<Icon as={BiLinkExternal} boxSize={4} />} onClick={() =>  window.open(discordLink, '_blank')} /> */}
-          <SupportButton email={auth.email || ''}/>
-        </HStack>
         <Stack direction='row' alignItems={"center"} justifyContent={"space-between"}>
           <Text color={"minusxBW.800"} fontSize="sm">Chat ID</Text>
           <Badge color={"minusxGreen.600"} size={"xs"}>{activeThread.id}</Badge>

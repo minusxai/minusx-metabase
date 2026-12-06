@@ -14219,16 +14219,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-use-intercom@npm:^5.4.1":
-  version: 5.4.1
-  resolution: "react-use-intercom@npm:5.4.1"
-  peerDependencies:
-    react: ">=16.8.0"
-    react-dom: ">=16.8.0"
-  checksum: 10c0/4e67288fa895158e92a436143b6198b51f01e5708ff8f3bebe1d82d51b832c8e28a1d444bb1f07979ed2bfc1743599edd91f6d729faf6f2932d2f644851ca8c1
-  languageName: node
-  linkType: hard
-
 "react-virtualized-auto-sizer@npm:^1.0.26":
   version: 1.0.26
   resolution: "react-virtualized-auto-sizer@npm:1.0.26"
@@ -16782,7 +16772,6 @@ __metadata:
     react-markdown: "npm:^9.0.1"
     react-redux: "npm:^9.1.2"
     react-textarea-autosize: "npm:^8.5.3"
-    react-use-intercom: "npm:^5.4.1"
     react-virtualized-auto-sizer: "npm:^1.0.26"
     react-vtree: "npm:^2.0.4"
     react-window: "npm:^1.8.11"
