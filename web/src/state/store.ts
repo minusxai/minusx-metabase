@@ -4,7 +4,7 @@ import auth, { login } from './auth/reducer'
 import thumbnails from './thumbnails/reducer'
 import settings, { DEFAULT_TABLES, DEFAULT_MINUSXMD } from './settings/reducer'
 import { ContextCatalog } from '../helpers/utils'
-import storage from 'redux-persist/lib/storage'
+import { availableStorage, createSessionPersistence } from './sessionPersistence'
 import { persistReducer, createMigrate } from 'redux-persist'
 import logger from 'redux-logger'
 import { configs } from '../constants'
@@ -633,10 +633,14 @@ const migrations = {
 
 const BLACKLIST = ['billing', 'cache', userStateApi.reducerPath, atlasApi.reducerPath]
 
+const persistence = createSessionPersistence(availableStorage(), () => window.location.reload(), BLACKLIST)
+export const isCurrentSidebarSession = persistence.isCurrent
+window.addEventListener('storage', () => persistence.isCurrent())
+window.addEventListener('pageshow', () => persistence.isCurrent())
 const persistConfig = {
   key: 'root',
   version: 71,
-  storage,
+  storage: persistence.storage,
   blacklist: BLACKLIST,
   // @ts-ignore
   migrate: createMigrate(migrations, { debug: true }),
@@ -657,6 +661,7 @@ export const store = configureStore({
       .prepend(plannerListener.middleware)
       .concat(userStateApi.middleware)
       .concat(atlasApi.middleware)
+      .prepend(persistence.middleware)
     if (configs.IS_DEV) {
       return withPlannerAndCatalogListener.concat(logger)
     }
