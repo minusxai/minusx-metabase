@@ -3,16 +3,14 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 import child_process from 'child_process'
 import { visualizer } from 'rollup-plugin-visualizer'
+import defaults from './src/env.defaults.json'
 
 export default ({ mode }) => {
-  let env = loadEnv(
-    mode,
-    path.resolve(__dirname),
-    ['']
-  );
-  env.NODE_ENV = mode
-  env.GIT_COMMIT_ID = child_process.execSync('git rev-parse --short HEAD').toString().trim()
-  env.npm_package_version = process.env.npm_package_version || ''
+  const publicKeys = Object.keys(defaults)
+  const env = loadEnv(mode, __dirname, publicKeys)
+  const publicDefines = Object.fromEntries(
+    publicKeys.map(key => [`process.env.${key}`, JSON.stringify(env[key]) ?? 'undefined'])
+  )
   return defineConfig({
     plugins: [
       react(),
@@ -30,7 +28,10 @@ export default ({ mode }) => {
       },
     },
     define: {
-      'process.env': env
+      ...publicDefines,
+      'process.env.NODE_ENV': JSON.stringify(mode),
+      'process.env.GIT_COMMIT_ID': JSON.stringify(child_process.execSync('git rev-parse --short HEAD').toString().trim()),
+      'process.env.npm_package_version': JSON.stringify(process.env.npm_package_version || '')
     },
     server: {
       port: 3005,
