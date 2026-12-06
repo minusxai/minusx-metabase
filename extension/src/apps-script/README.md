@@ -8,3 +8,9 @@
 ```
 
 3. Replace the server URL in both web env file, and in the Code.gs file
+
+When updating an existing Sheets installation, replace both `Code.gs` and
+`LiveFunctions.gs` and update `appsscript.json` from the `gsheets` directory.
+In a verified installation that previously stored sidebar credentials, delete the
+legacy `userToken` script property without copying its value. Existing formula
+cells show the retirement message when recalculated.
