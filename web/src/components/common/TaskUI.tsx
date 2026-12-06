@@ -84,12 +84,12 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
   const currentCatalogEntities: any[] = [];
     
     
-  const toolContext: MetabaseContext = useAppStore((state) => state.toolContext)
-  const dbInfo = toolContext.dbInfo
+  const toolContext: MetabaseContext | undefined = useAppStore((state) => state.toolContext)
+  const dbInfo = toolContext?.dbInfo
   const toolEnabled = useAppStore((state) => state.isEnabled)
   const selectedModels = useSelector((state: RootState) => state.settings.selectedModels)
   // only take models for the current db id
-  const validSelectedModels = selectedModels.filter(model => model.dbId === dbInfo.id)
+  const validSelectedModels = dbInfo ? selectedModels.filter(model => model.dbId === dbInfo.id) : []
 
   const handleDatabaseSelect = useCallback(async (dbId: number) => {
     await app.manuallySelectDb(dbId)
@@ -165,10 +165,10 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
   const newUserProxy = () => (credits >= 200 && infoLoaded && credits <= 300) && !proUser && !enterpriseUser && messages.length < 2
   const lastThread = () => (thread === totalThreads - 1)
 
-  const relevantTables = toolContext.relevantTables || []
+  const relevantTables = toolContext?.relevantTables || []
 
-  const allTables = dbInfo.tables || []
-  const validAddedTables = applyTableDiffs(allTables, tableDiff, dbInfo.id)
+  const allTables = dbInfo?.tables || []
+  const validAddedTables = dbInfo ? applyTableDiffs(allTables, tableDiff, dbInfo.id) : []
 
   // ToDo: Vivek - this is ugly, but it works for now
   // This needs to be consolidated and done in one place
@@ -190,7 +190,7 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
   }, [allDBs])
 
   useEffect(() => {
-    const currentDbId = dbInfo.id
+    const currentDbId = dbInfo?.id
     if (!isEmpty(relevantTables) && currentDbId) {
       const isCurrentDbChanged = isChangedByDb[currentDbId] || false
       
@@ -215,7 +215,7 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
       }      
       setIsChangedByDb(prev => ({ ...prev, [currentDbId]: true }))
     }
-  }, [relevantTables, dbInfo.id])
+  }, [relevantTables, dbInfo?.id])
 
   // Debounced instructions update logic moved to ChatInputArea component
 
@@ -309,32 +309,32 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
         toastDescription = "Please enter a valid message/question"
         preventRunTask = true
     }
-    else if (isUndefined(get(toolContext, 'dbId')) && toolContext.pageType == 'sql') {
+    else if (isUndefined(get(toolContext, 'dbId')) && toolContext?.pageType == 'sql') {
         toastTitle = 'No database selected'
         toastDescription = "You can select a specific database to use in the top left corner of the SQL editor"
         preventRunTask = true
     }
-    else if (isUndefined(get(toolContext, 'dbId')) && toolContext.pageType == 'mbql') {
+    else if (isUndefined(get(toolContext, 'dbId')) && toolContext?.pageType == 'mbql') {
         toastTitle = 'No database selected'
         toastDescription = "You can select a specific database by selecting any table / model as data source"
         preventRunTask = true
     }
-    else if (isUndefined(get(toolContext, 'dbId')) && toolContext.pageType == 'dashboard') {
+    else if (isUndefined(get(toolContext, 'dbId')) && toolContext?.pageType == 'dashboard') {
         toastTitle = 'No database selected'
         toastDescription = "We can't tell which database to use! You can select a database either in the SQL editor or by selecting a table or model in the MBQL editor"
         preventRunTask = true
     }
-    else if (isUndefined(get(toolContext, 'dbId')) && toolContext.pageType == 'unknown') {
+    else if (isUndefined(get(toolContext, 'dbId')) && toolContext?.pageType == 'unknown') {
         toastTitle = 'No database selected'
         toastDescription = "We can't tell which database to use! You can select a database by navigating to a dashboard, the SQL editor, or the MBQL editor"
         preventRunTask = true
     }
-    else if (toolContext.pageType === 'dashboard' && (!drMode)) {
+    else if (toolContext?.pageType === 'dashboard' && (!drMode)) {
         toastTitle = 'Dashboard is supported only by the Simple or Explorer agents'
         toastDescription = "You can enable either agent in settings"
         preventRunTask = true
     }
-    else if (toolContext.pageType === 'mbql' && (!drMode)) {
+    else if (toolContext?.pageType === 'mbql' && (!drMode)) {
         toastTitle = 'MBQL Editor is supported only by the Simple or Explorer agents'
         toastDescription = "You can enable either agent in settings"
         preventRunTask = true
@@ -459,7 +459,7 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
 //     });
 //   }
 
-  const shouldBeEnabled = (drMode || toolContext.pageType === 'sql')
+  const shouldBeEnabled = (drMode || toolContext?.pageType === 'sql')
     
     const getAlertStatus = () => {
         // 1. All cases when the input box should be disabled, and an alert shown
