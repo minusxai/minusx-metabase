@@ -3,7 +3,7 @@ import { Button, Input, Box, VStack, Image, CloseButton, HStack, Text, Progress,
 import { Select, CreatableSelect } from "chakra-react-select";
 import { login } from '../../state/auth/reducer'
 import { dispatch, logoutState, resetState } from '../../state/dispatch'
-import {auth, auth as authModule, setAxiosJwt} from '../../app/api'
+import {auth, auth as authModule} from '../../app/api'
 import { useSelector } from 'react-redux';
 import logo from '../../assets/img/logo.svg'
 import { BsLightbulbFill, BsArrowRight } from "react-icons/bs";
@@ -217,8 +217,7 @@ const Auth = () => {
     if (discoverySource) {
       captureEvent(GLOBAL_EVENTS.user_discovery_source, { email, discoverySource })
     }
-    console.log('Login params are', authJWT, otp, session_jwt)
-    captureEvent(GLOBAL_EVENTS.otp_attempted, { email, otp, authJWT })
+    captureEvent(GLOBAL_EVENTS.otp_attempted, { email })
     authModule.login(authJWT, otp, session_jwt, isFirstTimeUser ? discoverySource : undefined).then(({ session_jwt, profile_id, email, is_new_user }) => {
       dispatch(login({
           session_jwt,
@@ -231,9 +230,9 @@ const Auth = () => {
       } else {
         captureEvent(GLOBAL_EVENTS.user_login, { email, profile_id })
       }
-      captureEvent(GLOBAL_EVENTS.otp_success, { email, otp, authJWT, is_new_user })
+      captureEvent(GLOBAL_EVENTS.otp_success, { email, is_new_user })
     }).catch((error) => {
-      captureEvent(GLOBAL_EVENTS.otp_failed, { email, otp, authJWT })
+      captureEvent(GLOBAL_EVENTS.otp_failed, { email })
     })
   }
   const otpInputRef = useRef<HTMLInputElement>(null);
@@ -257,7 +256,7 @@ const Auth = () => {
       setIsProcessing(false)
     }, 5000)
     authModule.verifyEmail(email).then(({auth_jwt, first}) => {
-      captureEvent(GLOBAL_EVENTS.otp_received, { email, auth_jwt })
+      captureEvent(GLOBAL_EVENTS.otp_received, { email })
       if (processingCanceled) {
         return
       }

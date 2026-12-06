@@ -5,7 +5,7 @@ import { initCustomEventCapture } from "./custom"
 import { captureEvent, startEventCapture, stopEventCapture } from "./"
 import { configs } from "../constants"
 
-const payloadLessEvents = ['persist/REHYDRATE']
+const payloadLessEvents = ['persist/REHYDRATE', 'auth/register', 'auth/login']
 
 export const initEventCapture = once(() => {
     initCustomEventCapture()

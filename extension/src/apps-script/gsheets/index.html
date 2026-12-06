@@ -8,7 +8,6 @@
         const rpc = {
           "gsheetEvaluate": () => 1,
           "gsheetGetState": () => 2,
-          "gsheetSetUserToken": () => 3,
         }
         function onMessage(event) {
           const payload = event && event.data
@@ -48,8 +47,6 @@
             google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure).gsheetEvaluate(...payload.args)
           } else if (payload.fn == 'gsheetGetState') {
             google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure).gsheetGetState(...payload.args)
-          } else if (payload.fn == 'gsheetSetUserToken') {
-            google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure).gsheetSetUserToken(...payload.args)
           }
           return true
         };

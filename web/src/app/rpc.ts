@@ -177,8 +177,6 @@ export const gsheetEvaluate = (code: string) =>
   sendMessage('gsheetEvaluate', [code], { direct: true })
 export const gsheetGetState = () =>
   sendMessage('gsheetGetState', [], { direct: true })
-export const gsheetSetUserToken = (token: string) =>
-  sendMessage('gsheetSetUserToken', [token], { direct: true })
 
 export const attachEventsListener = (
   selector: QuerySelector, events?: string[]

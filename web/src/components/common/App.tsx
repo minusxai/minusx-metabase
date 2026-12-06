@@ -33,7 +33,7 @@ import { BsFillPatchQuestionFill } from "react-icons/bs";
 import { useSelector } from 'react-redux'
 import { login, register } from '../../state/auth/reducer'
 import { dispatch, logoutState, resetState } from '../../state/dispatch'
-import {auth as authModule, setAxiosJwt} from '../../app/api'
+import {auth as authModule} from '../../app/api'
 import Auth from './Auth'
 import _, { attempt } from 'lodash'
 import { updateAppMode, setAnalystMode, setDRMode, setCurrentEmail, updateNotifyUserStatus } from '../../state/settings/reducer'
@@ -578,7 +578,6 @@ const AppBody = forwardRef((_props, ref) => {
             profile_id,
             email,
           }))
-          setAxiosJwt(session_jwt)
           dispatch(setCurrentEmail(email))
           return
         } catch (error) {

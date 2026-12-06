@@ -26,11 +26,6 @@ function updateCache(a1Notation, inputHash, output){
   cache.put(key, inputHash + "<delimiter>" +  output, 21600);
 }
 
-function gsheetSetUserToken(token) {
-  const scriptProperties = PropertiesService.getScriptProperties();
-  scriptProperties.setProperty('userToken', token);
-}
-
 function queryContent(content, query){
   const scriptProperties = PropertiesService.getScriptProperties();
   const userToken = scriptProperties.getProperty('userToken');
