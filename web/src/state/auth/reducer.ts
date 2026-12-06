@@ -9,7 +9,7 @@ interface LoginState {
     email?: string;
 }
 
-interface AuthState extends LoginState{
+export interface AuthState extends LoginState {
     is_authenticated: boolean;
 }
 
@@ -25,17 +25,17 @@ export const authSlice = createSlice({
       state,
       action: PayloadAction<token>
     ) => {
+      if (!state.is_authenticated && !state.session_jwt) {
         state.session_jwt = action.payload
+      }
     },
     login: (
       state,
       action: PayloadAction<LoginState>
     ) => {
       const { session_jwt, profile_id, email } = action.payload
-      state.session_jwt = session_jwt
-      state.profile_id = profile_id
-      state.email = email
-      state.is_authenticated = true
+      // A new login owns new work even when its credentials equal the previous ones.
+      return { ...state, session_jwt, profile_id, email, is_authenticated: true }
     },
     update_profile: (state, action: PayloadAction<Partial<LoginState>>) => {
       const { email} = action.payload

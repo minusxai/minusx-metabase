@@ -9,5 +9,5 @@ export function attachSessionAuth(client: AxiosInstance, apiBase: string, getSes
       if (token) request.headers.set('Authorization', `Bearer ${token}`);
     }
     return request;
-  });
+  }, undefined, { synchronous: true });
 }

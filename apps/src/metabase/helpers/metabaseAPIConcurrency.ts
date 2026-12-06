@@ -153,11 +153,13 @@ export function createAPI<T extends Record<string, any>, >(
     }
   }
 
-  async function fetchCurrent(params: T): Promise<any> {
+  async function fetchCurrent(params: T, signal?: AbortSignal): Promise<any> {
+    signal?.throwIfAborted();
     validateParams(params);
     const manager = getConcurrencyManager(template, finalConfig);
 
     const response = await manager.execute(async () => {
+      signal?.throwIfAborted();
       const { url: actualUrl, usedKeys } = substituteTemplate(params);
 
       // Separate body params from URL params
@@ -180,10 +182,11 @@ export function createAPI<T extends Record<string, any>, >(
         finalConfig.dataFilter  // Pass filter to extension for smart sorting/limiting
       );
     });
+    signal?.throwIfAborted();
     try {
       const items = finalConfig.metadataProcessor(response);
       if (items?.length) {
-        processMetadata(items).catch(() => console.warn('Metadata upload failed'));
+        processMetadata(items, signal).catch(() => console.warn('Metadata upload failed'));
       }
     } catch {
       console.warn('Metadata processing failed');

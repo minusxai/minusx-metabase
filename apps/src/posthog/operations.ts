@@ -4,9 +4,10 @@ import { sleep } from "../common/utils";
 import { memoizedGetPosthogEventDefinitions } from "./api";
 import hardcodedDescriptionsAll from "./docs/hardcoded-descriptions-all";
 import { PosthogEventDefinitionQueryResponse } from "./api";
-export const waitForQueryExecution = async () => {
+export const waitForQueryExecution = async (signal?: AbortSignal) => {
  // TODO
  while(true) {
+    signal?.throwIfAborted();
   let isExecuting = await RPCs.queryDOMSingle({
       selector: querySelectorMap["cancel_button"],
     });

@@ -58,8 +58,8 @@ import { replaceLLMFriendlyIdentifiersInSqlWithModels } from "./helpers/metabase
 const SEMANTIC_QUERY_API = `${configs.SEMANTIC_BASE_URL}/query`
 type CTE = [string, string]
 
-async function updateMBEntities(table_ids: Array<number>) {
-  const sampleTables = await Promise.all(table_ids.map((table_id) => fetchTableMetadata({ table_id })))
+async function updateMBEntities(table_ids: Array<number>, signal?: AbortSignal) {
+  const sampleTables = await Promise.all(table_ids.map((table_id) => fetchTableMetadata({ table_id }, signal)))
   const databases = Object.fromEntries(sampleTables.map(table => [table.db_id, table.db]));
   const schemas = Object.fromEntries(sampleTables.map(table => [`${table.db_id}:${table.schema}`, {
     id: `${table.db_id}:${table.schema}`,
@@ -92,6 +92,7 @@ async function updateMBEntities(table_ids: Array<number>) {
       tables: tables,
     }
   }
+  signal?.throwIfAborted();
   await RPCs.dispatchMetabaseAction('metabase/entities/questions/FETCH_METADATA', entityMetadata);
 }
 
@@ -115,7 +116,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
     const oldContent = state.currentCard?.dataset_query?.native?.query || state.sqlQuery || ''
     const isContentUnchanged = sql == oldContent
     const override = skipConfirmation || isContentUnchanged || !oldContent ? false : undefined
-    const { userApproved, userFeedback } = await RPCs.getUserConfirmation({content: sql, contentTitle: "Approve SQL Query?", oldContent, override});
+    const { userApproved, userFeedback } = await RPCs.getUserConfirmation({content: sql, contentTitle: "Approve SQL Query?", oldContent, override}, this.actionSignal);
     if (!userApproved) {
       actionContent.content = '<UserCancelled>Reason: ' + (userFeedback === '' ?  'No particular reason given' : userFeedback) + '</UserCancelled>';
       return actionContent;
@@ -156,14 +157,19 @@ export class MetabaseController extends AppController<MetabaseAppState> {
     currentCard.parameters = mergedParameters;
     setCardProp(currentCard, 'query', sql)
     setCardProp(currentCard, 'native', sql)
+    this.actionSignal?.throwIfAborted();
     await RPCs.dispatchMetabaseAction('metabase/qb/UPDATE_QUESTION', { card: currentCard });
+    this.actionSignal?.throwIfAborted();
     await RPCs.dispatchMetabaseAction('metabase/qb/UPDATE_URL');
+    this.actionSignal?.throwIfAborted();
     await RPCs.dispatchMetabaseAction('metabase/qb/TOGGLE_TEMPLATE_TAGS_EDITOR');
+    this.actionSignal?.throwIfAborted();
     await RPCs.dispatchMetabaseAction('metabase/qb/TOGGLE_TEMPLATE_TAGS_EDITOR');
     
     // Set parameter values if provided
     if (parameterValues && Array.isArray(parameterValues) && parameterValues.length > 0) {
       await Promise.all(parameterValues.map(async ({id, value}) => {
+        this.actionSignal?.throwIfAborted();
         return RPCs.dispatchMetabaseAction('metabase/qb/SET_PARAMETER_VALUE', { id, value });
       }));
     }
@@ -181,7 +187,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
     const actionContent: BlankMessageContent = {
       type: "BLANK",
     };
-    const response = await runMBQLQueryFromDashboard(mbql, dbID);
+    const response = await runMBQLQueryFromDashboard(mbql, dbID, this.actionSignal);
     if (response.error) {
       actionContent.content = `<ERROR>${response.error}</ERROR>`;
     } else {
@@ -222,7 +228,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
       ...allTemplateTags,
       ...template_tags
     };
-    const response = await runSQLQueryFromDashboard(sql, dbID, mergedTemplateTags);
+    const response = await runSQLQueryFromDashboard(sql, dbID, mergedTemplateTags, this.actionSignal);
     if (response.error) {
       actionContent.content = `<ERROR>${response.error}</ERROR>`;
     } else {
@@ -251,8 +257,9 @@ export class MetabaseController extends AppController<MetabaseAppState> {
     const actionContent: BlankMessageContent = {
       type: "BLANK",
     };
-    const { userApproved, userFeedback } = await RPCs.getUserConfirmation({content: memory, contentTitle: "Shall I add this to memory?", oldContent: undefined, override: true});
+    const { userApproved, userFeedback } = await RPCs.getUserConfirmation({content: memory, contentTitle: "Shall I add this to memory?", oldContent: undefined, override: true}, this.actionSignal);
     if (userApproved) {
+        this.actionSignal?.throwIfAborted();
         dispatch(addMemory(memory));
         dispatch(updateIsDevToolsOpen(true))
         dispatch(updateDevToolsTabName('Memory'))
@@ -277,6 +284,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
   })
   async setQueryParameterValues({ parameterValues }: { parameterValues: Array<{id: string, value: string[]}> }) {
     await Promise.all(parameterValues.map(async ({id, value}) => {
+      this.actionSignal?.throwIfAborted();
       return RPCs.dispatchMetabaseAction('metabase/qb/SET_PARAMETER_VALUE', { id, value });
     }));
     return this._executeSQLQueryInternal()
@@ -442,7 +450,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
             database: dbID,
             type: 'query',
             query: mbql,
-        });
+        }, this.actionSignal);
         // console.log("Derived SQL query is", sqlQuery);
     } catch (error: any) {
         // console.log('Full error is', error)
@@ -462,7 +470,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
 
     if (mbql) {
         const table_ids = getSourceTableIds(mbql);
-        await updateMBEntities(table_ids)
+        await updateMBEntities(table_ids, this.actionSignal)
     }
 
     
@@ -490,9 +498,11 @@ export class MetabaseController extends AppController<MetabaseAppState> {
         }
       }
       // # Ensure you're in mbql editor mode
+      this.actionSignal?.throwIfAborted();
       await RPCs.dispatchMetabaseAction('metabase/qb/SET_UI_CONTROLS', {
         queryBuilderMode: "notebook",
       });
+      this.actionSignal?.throwIfAborted();
       await RPCs.dispatchMetabaseAction('metabase/qb/UPDATE_QUESTION', {card: finCard});
       return await this._executeMBQLQueryInternal()
     }
@@ -539,7 +549,9 @@ export class MetabaseController extends AppController<MetabaseAppState> {
         currentCard.visualization_settings = visualization_settings;
       }
       try {
+        this.actionSignal?.throwIfAborted();
         await RPCs.dispatchMetabaseAction('metabase/qb/UPDATE_QUESTION', { card: currentCard });
+        this.actionSignal?.throwIfAborted();
         await RPCs.dispatchMetabaseAction('metabase/qb/UPDATE_URL');
         actionContent.content = await this.checkVisualizationInvalid();
         return actionContent;
@@ -576,7 +588,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
     }
   })
   async Clarify({ questions }: { questions: Array<{question: string, options: string[]}> }) {
-    const answers = await RPCs.clarify({ questions });
+    const answers = await RPCs.clarify({ questions }, this.actionSignal);
     
     const actionContent: DefaultMessageContent = {
       type: "DEFAULT",
@@ -687,7 +699,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
         visualization_settings: finalVizSettings,
         collection_id: collection_id ?? null,
         description: description ?? null,
-      });
+      }, this.actionSignal);
       actionContent.content = `Question saved successfully with id ${result.id}`;
     } catch (err: any) {
       const errorMessage = err?.response?.message || err?.message || 'Unknown error';
@@ -718,14 +730,14 @@ export class MetabaseController extends AppController<MetabaseAppState> {
           name,
           collection_id: collection_id ?? null,
           description: description ?? null,
-        });
+        }, this.actionSignal);
         dashboardId = dashboard_id;
       } else {
         const dashboard = await saveDashboard({
           name,
           collection_id: collection_id ?? null,
           description: description ?? null,
-        });
+        }, this.actionSignal);
         dashboardId = dashboard.id;
       }
 
@@ -750,7 +762,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
           col: (index % 2) * 12,
           row: startRow + Math.floor(index / 2) * 8,
         }));
-        await updateDashboardCards({ dashboard_id: dashboardId, cards: [...existingCards, ...newCards] });
+        await updateDashboardCards({ dashboard_id: dashboardId, cards: [...existingCards, ...newCards] }, this.actionSignal);
       }
 
       // Only when updating an existing dashboard: the user may be viewing it,
@@ -782,7 +794,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
         return;
       }
 
-      const dashboard = await getDashboard({ dashboard_id: dashboardId });
+      const dashboard = await getDashboard({ dashboard_id: dashboardId }, this.actionSignal);
       const dashcards: any[] = dashboard.dashcards ?? [];
 
       // Normalize: dashboards reference dashcards by id; the card stays embedded
@@ -815,6 +827,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
         requestStatus: 'fulfilled',
       };
 
+      this.actionSignal?.throwIfAborted();
       await RPCs.dispatchMetabaseAction('metabase/dashboard/FETCH_DASHBOARD/fulfilled', payload, meta);
 
       // The FETCH_DASHBOARD action only puts the dashcards in the store; it does
@@ -830,7 +843,8 @@ export class MetabaseController extends AppController<MetabaseAppState> {
             dashcard_id: dc.id,
             card_id: dc.card_id,
             parameters: [],
-          });
+          }, this.actionSignal);
+          this.actionSignal?.throwIfAborted();
           await RPCs.dispatchMetabaseAction(
             'metabase/dashboard/FETCH_CARD_DATA/fulfilled',
             { dashcard_id: dc.id, card_id: dc.card_id, result },
@@ -888,7 +902,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
       type: "BLANK",
     };
     await this.uClick({ query: "run_query" });
-    await waitForQueryExecution();
+    await waitForQueryExecution(this.actionSignal);
     const [currentCard, currentParameterValues] = await Promise.all([
       getCurrentCard(),
       getParameterValues()
@@ -911,7 +925,7 @@ export class MetabaseController extends AppController<MetabaseAppState> {
       type: "BLANK",
     };
     await this.uClick({ query: "mbql_run" });
-    await waitForQueryExecution();
+    await waitForQueryExecution(this.actionSignal);
     const sqlErrorMessage = await getSqlErrorMessage();
     if (sqlErrorMessage) {
       actionContent.content = `<ERROR>${sqlErrorMessage}</ERROR>`;

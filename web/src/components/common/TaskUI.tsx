@@ -25,6 +25,7 @@ import { resetThumbnails, setInstructions as setTaskInstructions } from '../../s
 import { setSuggestQueries } from '../../state/settings/reducer'
 import { RootState } from '../../state/store'
 import { getSuggestions } from '../../helpers/LLM/remote'
+import { getConversationSignal } from '../../planner/conversationSignal'
 import { simplePlan } from '../../planner/simplePlan'
 import { Thumbnails } from './Thumbnails'
 import { UserConfirmation } from './UserConfirmation'
@@ -234,8 +235,10 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
     if (shouldPrewarm) {
       dispatch(updateLastWarmedOn());
       // Fire-and-forget prewarm request
+      const signal = getConversationSignal()
       app.getPlannerConfig().then(plannerConfig => {
-        simplePlan(new AbortController().signal, plannerConfig, true) // isPrewarm = true
+        if (signal.aborted) return
+        simplePlan(signal, plannerConfig, true) // isPrewarm = true
           .catch(error => console.warn('Prewarm failed:', error)); // Don't show error to user
       });
       // Update last_warmed_on immediately and reset prewarming state

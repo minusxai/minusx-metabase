@@ -37,9 +37,6 @@ export async function planActionsRemote({
     set(payload, 'messages.0.content', "")
     set(payload, 'actions', [])
   }
-  const dbId = getApp().useStore().getState().toolContext?.dbId || undefined
-  const getAllMetadataPromise = processAllMetadata(false, dbId)
-
   // Add metadata hashes for analyst mode (when both drMode and analystMode are enabled)
   if (deepResearch !== 'simple') {
     // Get current state once
@@ -49,7 +46,8 @@ export async function planActionsRemote({
     if (currentState.settings.drMode && currentState.settings.analystMode) {
       try {
         const parsedInfo = getParsedIframeInfo()
-        const { cardsHash, dbSchemaHash, fieldsHash, selectedDbId } = await getAllMetadataPromise;
+        const dbId = getApp().useStore().getState().toolContext?.dbId || undefined
+        const { cardsHash, dbSchemaHash, fieldsHash, selectedDbId } = await processAllMetadata(false, dbId, signal);
         // @ts-ignore
         payload.cardsHash = cardsHash;
         // @ts-ignore
@@ -84,6 +82,7 @@ export async function planActionsRemote({
     }
   }
 
+  signal.throwIfAborted()
   //@ts-ignore
   const response = await getLLMResponse(payload, signal, deepResearch)
   // throw error if aborted
@@ -123,7 +122,7 @@ export const getSuggestions = async(): Promise<string[]> => {
   return parsed.prompts;
 }
 
-export const getMetaPlan = async(text: string, steps: string[], messageHistory: string): Promise<string[]> => {
+export const getMetaPlan = async(text: string, steps: string[], messageHistory: string, signal?: AbortSignal): Promise<string[]> => {
   const app = getApp()
   
   const llmSettings = {
@@ -185,7 +184,7 @@ export const getMetaPlan = async(text: string, steps: string[], messageHistory: 
     }],
     llmSettings: llmSettings,
     actions: []
-  });
+  }, signal);
   const jsonResponse = await response.data;
   const parsed: any = JSON.parse(jsonResponse.content);
   
@@ -310,7 +309,7 @@ export async function planActionsRemoteV2({
     try {
       const dbId = getApp().useStore().getState().toolContext?.dbId || undefined
       const parsedInfo = getParsedIframeInfo()
-      const { cardsHash, dbSchemaHash, fieldsHash, selectedDbId } = await processAllMetadata(false, dbId)
+      const { cardsHash, dbSchemaHash, fieldsHash, selectedDbId } = await processAllMetadata(false, dbId, signal)
 
       payload.cardsHash = cardsHash
       payload.dbSchemaHash = dbSchemaHash
@@ -341,6 +340,7 @@ export async function planActionsRemoteV2({
     throw new Error('The signed-in account changed. Start the request again.')
   }
 
+  signal.throwIfAborted()
   // Make API call
   const response = await axios.post(
     `${configs.BASE_SERVER_URL}/deepresearch/v2/chat_planner`,

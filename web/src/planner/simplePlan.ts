@@ -13,6 +13,7 @@ const app = getApp()
 
 export async function simplePlan(signal: AbortSignal, plannerConfig: SimplePlannerConfig, isPrewarm: boolean = false) {
   // get messages and last message
+  signal.throwIfAborted()
   const startTime = Date.now()
   const state = getState()
   const thread = state.chat.activeThread
@@ -30,6 +31,7 @@ export async function simplePlan(signal: AbortSignal, plannerConfig: SimplePlann
       user: plannerConfig.userPrompt,
     }
     const currentAppState = await app.getState() as AppState
+    signal.throwIfAborted()
     const { context: messages, meta } = getLLMContextFromState(prompts, currentAppState, currentAppState, messageHistory)
 
     // Extract the rendered user message from the context
@@ -47,6 +49,7 @@ export async function simplePlan(signal: AbortSignal, plannerConfig: SimplePlann
       user_message: renderedUserMessage
     })
 
+    signal.throwIfAborted()
     const endTime = Date.now()
     const debugContent = { latency: endTime - startTime }
     chat.addActionPlanFromLlmResponseV2(llmResponseV2, debugContent)
@@ -57,6 +60,7 @@ export async function simplePlan(signal: AbortSignal, plannerConfig: SimplePlann
       user: plannerConfig.userPrompt,
     }
     const currentAppState = await app.getState() as AppState
+    signal.throwIfAborted()
     const actionDescriptions = plannerConfig.actionDescriptions
     const { context: messages, meta } = getLLMContextFromState(prompts, currentAppState, currentAppState, messageHistory)
     const llmResponse = await planActions({
@@ -76,6 +80,7 @@ export async function simplePlan(signal: AbortSignal, plannerConfig: SimplePlann
       return;
     }
 
+    signal.throwIfAborted()
     const endTime = Date.now()
     let debugContent = {latency: endTime - startTime}
     //ToDo @Vivek: This is not relevant anymore. But we can add more debug info from the litellm response

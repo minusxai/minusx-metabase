@@ -1,3 +1,4 @@
+import { isParentMessage, parentTargetOrigin } from './parentBridge'
 import { getOrigin } from "../helpers/origin";
 import { RPCKey, RPCPayload, RPCResponse } from "extension/types";
 import { captureEvent } from "../tracking";
@@ -5,13 +6,13 @@ let _index = 0
 const EVENT_RPC = "rpc"
 const EVENT_RPC_CALLBACK = "rpc_callback"
 
-const addCallback = (id: number, origin: string, callback: Function) => {
+const addCallback = (id: number, callback: Function) => {
     const handler = function(event: WindowEventMap["message"]) {
         const payload = event.data
-        // if (event.origin !== origin || !payload || payload.id !== id) {
-        if (!payload || payload.id !== id) {
+        if (!isParentMessage(event) || payload?.id !== id ||
+            (payload.type !== 'success' && payload.type !== 'error')) {
             return;
-        } 
+        }
         window.removeEventListener('message', handler)
         return callback(payload)
     }
@@ -43,7 +44,7 @@ export const sendMessage = async <key extends RPCKey>(
         })
     }
     const start_time = Date.now()
-    addCallback(id, origin, (payload: RPCResponse<key>) => { 
+    addCallback(id, (payload: RPCResponse<key>) => {
         if (log_rpc) {
             captureEvent(`${EVENT_RPC_CALLBACK}/${fn}`, {
                 fn,
@@ -66,11 +67,6 @@ export const sendMessage = async <key extends RPCKey>(
             origin
         })
     }
-    // window.parent.postMessage({fn, args, id, timeout}, origin);
-    const msg = {fn, args, id, timeout}
-    // let parent = options.direct ? window.parent : window.parent.parent.parent.parent.parent.parent.parent.parent;
-    let parent = window.parent
-    // let parent = window.parent.parent.parent.parent.parent.parent.parent.parent;
-    parent.postMessage(msg, '*');
+    window.parent.postMessage({fn, args, id, timeout}, parentTargetOrigin());
   })
 }

@@ -1,87 +1,36 @@
-import { AppDispatch } from '../state/store';
-import { setNotifications, markAsDelivered } from '../state/notifications/reducer';
-import { notifications as notificationsAPI } from '../app/api';
-import { isEmpty } from 'lodash';
+import type { AppDispatch } from '../state/store'
+import { setNotifications, markAsDelivered } from '../state/notifications/reducer'
+import notificationsAPI from '../app/api/notifications'
 
-class NotificationService {
-  private dispatch: AppDispatch | null = null;
-  private pollingInterval: NodeJS.Timeout | null = null;
-  private isPolling = false;
-
-  initialize(dispatch: AppDispatch) {
-    this.dispatch = dispatch;
-  }
-
-  async fetchNotifications() {
-    if (!this.dispatch) {
-      console.error('NotificationService not initialized');
-      return;
-    }
-
+export function startNotificationPolling(
+  dispatch: AppDispatch,
+  profileId: string,
+  isCurrent: () => boolean,
+) {
+  let active = true
+  const ownsPoll = () => active && isCurrent()
+  const poll = async () => {
+    if (!ownsPoll()) return
     try {
-      const response = await notificationsAPI.getNotifications();
-      
-      if (response.success && !isEmpty(response.notifications)) {
-        // Set the notifications in Redux store
-        this.dispatch(setNotifications(response.notifications));
-
-        // Mark all fetched notifications as delivered
-        const deliveryPromises = response.notifications
-          .filter(notification => !notification.delivered_at)
-          .map(async (notification) => {
-            try {
-              await notificationsAPI.markDelivered(notification.id);
-              if (this.dispatch) {
-                this.dispatch(markAsDelivered(notification.id));
-              }
-            } catch (error) {
-              console.error(`Error marking notification ${notification.id} as delivered:`, error);
-            }
-          });
-
-        await Promise.all(deliveryPromises);
-      }
-    } catch (error) {
-      console.error('Error fetching notifications:', error);
+      const response = await notificationsAPI.getNotifications()
+      if (!ownsPoll() || !response.success) return
+      const notifications = response.notifications.filter(item => item.profile_id === profileId)
+      if (!notifications.length) return
+      dispatch(setNotifications(notifications))
+      await Promise.all(notifications.map(async item => {
+        if (item.delivered_at || !ownsPoll()) return
+        await notificationsAPI.markDelivered(item.id)
+        if (ownsPoll()) dispatch(markAsDelivered(item.id))
+      }))
+    } catch {
+      if (ownsPoll()) console.warn('Unable to load or acknowledge notifications')
     }
   }
 
-  startPolling() {
-    if (this.isPolling || !this.dispatch) return;
-
-    this.isPolling = true;
-
-    // Fetch immediately on start
-    this.fetchNotifications();
-
-    // Set up polling every 5 minutes
-    this.pollingInterval = setInterval(() => {
-      this.fetchNotifications();
-    }, 5 * 60 * 1000); // 5 minutes
-  }
-
-  stopPolling() {
-    if (!this.isPolling || !this.dispatch) return;
-
-    this.isPolling = false;
-
-    if (this.pollingInterval) {
-      clearInterval(this.pollingInterval);
-      this.pollingInterval = null;
-    }
-  }
-
-  isCurrentlyPolling() {
-    return this.isPolling;
-  }
-
-  cleanup() {
-    this.stopPolling();
-    this.dispatch = null;
+  void poll()
+  const interval = setInterval(poll, 5 * 60 * 1000)
+  return () => {
+    active = false
+    clearInterval(interval)
   }
 }
-
-// Create a singleton instance
-export const notificationService = new NotificationService();
-
-export default notificationService;

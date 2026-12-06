@@ -35,7 +35,7 @@ interface MetadataRequest {
  * @param metadataItems Array of metadata items to upload
  * @returns The response from the server
  */
-export async function processMetadata(metadataItems: MetadataItem[]): Promise<any> {
+export async function processMetadata(metadataItems: MetadataItem[], signal?: AbortSignal): Promise<any> {
   const iframeInfo = getParsedIframeInfo()
   const metadataRequest: MetadataRequest = {
     origin: iframeInfo.origin,
@@ -48,7 +48,7 @@ export async function processMetadata(metadataItems: MetadataItem[]): Promise<an
     if (profile_id) {
       const response = await axios.post(
         `${configs.DEEPRESEARCH_BASE_URL}/metadata`, 
-        metadataRequest, 
+        metadataRequest, { signal },
       );
       return response.data;
     }
@@ -94,7 +94,7 @@ async function gzipBase64(obj: any): Promise<string> {
 /**
  * Generates a presigned URL and object key
  */
-async function generateObjectKey(metadataType: string, database_id: number): Promise<{url: string, key: string}> {
+async function generateObjectKey(metadataType: string, database_id: number, signal?: AbortSignal): Promise<{url: string, key: string}> {
   const iframeInfo = getParsedIframeInfo()
   const request = {
     origin: iframeInfo.origin,
@@ -105,52 +105,53 @@ async function generateObjectKey(metadataType: string, database_id: number): Pro
 
   const response = await axios.post(
     `${configs.DEEPRESEARCH_BASE_URL}/metadata/generate_key`, 
-    request
+    request, { signal }
   );
   
   return response.data;
 }
 
-function requireCurrentProfile(profile: string) {
+function requireCurrentProfile(profile: string, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const auth = getState().auth;
   if (!profile || !auth.is_authenticated || auth.profile_id !== profile) {
     throw new Error('The signed-in account changed. Start the request again.');
   }
 }
 
-async function processCurrentMetadata(metadataType: string, data: any, databaseId: number, profile: string) {
+async function processCurrentMetadata(metadataType: string, data: any, databaseId: number, profile: string, signal?: AbortSignal) {
   if (isEmpty(data)) return undefined;
   const hash = await calculateMetadataHash(metadataType, { [metadataType]: data }, '1.0');
   let metadataValue = { [metadataType]: data };
   try {
     const compressed = await gzipBase64(data);
     metadataValue = { type: 'gzip', [metadataType]: compressed };
-    requireCurrentProfile(profile);
-    const object = await generateObjectKey(metadataType, databaseId);
-    requireCurrentProfile(profile);
-    await axios.put(object.url, compressed, { headers: { 'Content-Type': 'application/octet-stream' } });
+    requireCurrentProfile(profile, signal);
+    const object = await generateObjectKey(metadataType, databaseId, signal);
+    requireCurrentProfile(profile, signal);
+    await axios.put(object.url, compressed, { signal, headers: { 'Content-Type': 'application/octet-stream' } });
     metadataValue = { type: 'gzip_objstore', [metadataType]: { key: object.key } };
   } catch {
     // The metadata endpoint also accepts inline compressed and uncompressed content.
   }
 
-  requireCurrentProfile(profile);
+  requireCurrentProfile(profile, signal);
   try {
     const response = await processMetadata([{
       metadata_type: metadataType, metadata_value: metadataValue, version: '2.0',
       metadata_hash: hash, database_id: String(databaseId),
-    }]);
+    }], signal);
     return get(response, 'results[0].metadata_hash') as string | undefined;
   } catch {
     return undefined;
   }
 }
 
-export async function processAllMetadata(forceRefresh: boolean, selectedDbId: number): Promise<MetadataProcessingResult> {
+export async function processAllMetadata(forceRefresh: boolean, selectedDbId: number, signal?: AbortSignal): Promise<MetadataProcessingResult> {
   if (!selectedDbId) throw new Error('No database selected for metadata processing');
   const profile = getState().auth.profile_id;
   if (!profile) throw new Error('Sign in to sync metadata');
-  requireCurrentProfile(profile);
+  requireCurrentProfile(profile, signal);
   const [dbSchema, { cards }, fields, dashboards] = await Promise.all([
     getRelevantTablesAndDetailsForSelectedDb(selectedDbId, forceRefresh),
     getAllCardsAndModels(forceRefresh, selectedDbId),
@@ -158,13 +159,13 @@ export async function processAllMetadata(forceRefresh: boolean, selectedDbId: nu
     getAllDashboards(forceRefresh),
   ]);
   const [cardsHash, dbSchemaHash, fieldsHash, dashboardsHash] = await Promise.all([
-    processCurrentMetadata('cards', cards, selectedDbId, profile),
-    processCurrentMetadata('dbSchema', dbSchema, selectedDbId, profile),
-    processCurrentMetadata('fields', fields, selectedDbId, profile),
-    processCurrentMetadata('dashboards', dashboards, selectedDbId, profile),
+    processCurrentMetadata('cards', cards, selectedDbId, profile, signal),
+    processCurrentMetadata('dbSchema', dbSchema, selectedDbId, profile, signal),
+    processCurrentMetadata('fields', fields, selectedDbId, profile, signal),
+    processCurrentMetadata('dashboards', dashboards, selectedDbId, profile, signal),
   ]);
 
-  requireCurrentProfile(profile);
+  requireCurrentProfile(profile, signal);
   const result = { cardsHash, dbSchemaHash, fieldsHash, dashboardsHash, selectedDbId };
   if (cardsHash || dbSchemaHash || fieldsHash || dashboardsHash) {
     // Used only to display the last sync status. Every request fetches current host data.

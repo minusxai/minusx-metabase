@@ -3,14 +3,13 @@ import React, { useEffect, useState } from 'react';
 import { dispatch, logoutState, resetState } from '../../state/dispatch';
 import { updateIsLocal, updateIsDevToolsOpen, updateUploadLogs, updateDevToolsTabName, DevToolsTabName, setConfirmChanges, setDemoMode, setDRMode, setAnalystMode, setModelsMode, setViewAllCatalogs, setEnableHighlightHelpers, setUseMemory, setEnableStyleCustomization, setEnableUserDebugTools, setEnableReviews, setUseV2States, setUseV2API, setEnableMbEditTools } from '../../state/settings/reducer';
 import { useSelector } from 'react-redux';
-import { RootState } from '../../state/store';
+import { RootState, store } from '../../state/store';
 import { configs } from '../../constants';
 import { BiCode, BiLinkExternal, BiWorld, BiSync } from 'react-icons/bi'
 import { setMinusxMode } from '../../app/rpc';
 import { BsDiscord } from "react-icons/bs";
 import { PortalButton, SubscribeButton, PricingPlans } from '../common/Subscription';
-import { getBillingInfo } from '../../app/api/billing';
-import { setBillingInfo } from '../../state/billing/reducer';
+import { loadBillingInfo } from '../../app/api/billing';
 import { captureEvent, GLOBAL_EVENTS } from '../../tracking';
 import CreditsPill from '../common/CreditsPill';
 import { SettingsBlock } from '../common/SettingsBlock';
@@ -117,32 +116,17 @@ const SettingsPage = () => {
     }
   }
 
-  const reloadBillingInfo = async () => {
-    await getBillingInfo().then((billingInfo) => {
-      if (billingInfo && billingInfo.subscribed) {
-        captureEvent(GLOBAL_EVENTS.billing_subscribed)
-      } else {
-        captureEvent(GLOBAL_EVENTS.billing_unsubscribed)
-      }
-      dispatch(setBillingInfo({
-        credits: billingInfo.credits,
-        isSubscribed: billingInfo.subscribed,
-        isEnterpriseCustomer: billingInfo.enterprise_customer || false,
-        stripeCustomerId: billingInfo.stripe_customer_id,
-        infoLoaded: true
-      }))
-    })
-  }
+  const reloadBillingInfo = React.useCallback(() => loadBillingInfo(
+    () => auth.is_authenticated && store.getState().auth === auth,
+    dispatch,
+    subscribed => captureEvent(subscribed ? GLOBAL_EVENTS.billing_subscribed : GLOBAL_EVENTS.billing_unsubscribed),
+  ), [auth])
 
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      if (tabName != 'General Settings'){
-        return null;
-      }
-      reloadBillingInfo()
-    }, 5000)
+    if (!auth.is_authenticated || tabName != 'General Settings') return
+    const timeout = setTimeout(() => { void reloadBillingInfo() }, 5000)
     return () => clearTimeout(timeout)
-  })
+  }, [auth, tabName, reloadBillingInfo])
 
   const updateConfirmChanges = (value: boolean) => {
     dispatch(setConfirmChanges(value))

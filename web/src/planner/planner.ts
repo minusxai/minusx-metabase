@@ -1,5 +1,5 @@
-import { createListenerMiddleware, isAnyOf, TaskAbortError } from '@reduxjs/toolkit'
-import { addUserMessage, setActiveThreadStatus, abortPlan } from '../state/chat/reducer';
+import { createListenerMiddleware, TaskAbortError } from '@reduxjs/toolkit'
+import { addUserMessage, setActiveThreadStatus, cancelThreadTurn, abortPlan } from '../state/chat/reducer';
 import { usesV2Planner } from '../state/settings/reducer';
 import { simplePlan } from './simplePlan';
 import { cotPlan } from './cotPlan';
@@ -9,6 +9,7 @@ import { isAxiosError } from 'axios';
 import axios from 'axios';
 import { getApp } from '../helpers/app';
 import { ToolPlannerConfig } from 'apps/types';
+import { cancelConversationWork } from './conversationSignal';
 import { performActions } from './plannerActions';
 import { getParsedIframeInfo } from '../helpers/origin';
 import { configs } from '../constants';
@@ -80,18 +81,36 @@ const startListening = plannerListener.startListening.withTypes<
 >();
 
 startListening({
-  matcher: isAnyOf(addUserMessage, abortPlan),
+  predicate: (action, current, previous) => (
+    addUserMessage.match(action) || abortPlan.match(action) ||
+    ['logout', 'reset', 'upload_state', 'persist/REHYDRATE'].includes(action.type) ||
+    current.auth.is_authenticated !== previous.auth.is_authenticated ||
+    current.auth.profile_id !== previous.auth.profile_id ||
+    current.chat.activeThread !== previous.chat.activeThread ||
+    current.chat.threads[current.chat.activeThread]?.id !== previous.chat.threads[previous.chat.activeThread]?.id
+  ),
   effect: async (action, listenerApi) => {
-    if (addUserMessage.match(action)) {
-      let getState = listenerApi.getState
-      let dispatch = listenerApi.dispatch
-      let signal = listenerApi.signal
-      const plannerConfig = await getApp().getPlannerConfig()
+    const { dispatch, getState, signal } = listenerApi
+    if (!addUserMessage.match(action)) cancelConversationWork()
+    listenerApi.cancelActiveListeners()
+    const previous = listenerApi.getOriginalState()
+    const previousThread = previous.chat.threads[previous.chat.activeThread]
+    if (previousThread && previousThread.status !== 'FINISHED') {
+      const chat = getState().chat
+      // A new turn appends a message; navigation retains the old thread's messages.
+      const index = addUserMessage.match(action) ? chat.activeThread
+        : chat.threads.findIndex(thread => thread.messages === previousThread.messages)
+      if (index >= 0) dispatch(cancelThreadTurn({ index, id: chat.threads[index].id }))
+    }
+    if (addUserMessage.match(action) && getState().auth.is_authenticated) {
       try {
         dispatch(setActiveThreadStatus('PLANNING'));
+        const plannerConfig = await listenerApi.pause(getApp().getPlannerConfig())
+        signal.throwIfAborted()
         // do planning
         await listenerApi.pause(plan(signal, plannerConfig));
         // do tool execution
+        signal.throwIfAborted()
         dispatch(setActiveThreadStatus('EXECUTING'));
         await listenerApi.pause(performActions(signal));
         console.log("done with perform actions")
@@ -99,18 +118,19 @@ startListening({
         // here to limit the number of iterations?
         let _steps = 0
         const MAX_STEPS = 12
-        while (shouldContinue(getState)) {
+        while (!signal.aborted && shouldContinue(getState)) {
           _steps += 1
           if (_steps > MAX_STEPS) {
             break
           }
           dispatch(setActiveThreadStatus('PLANNING'));
           await listenerApi.pause(plan(signal, plannerConfig));
+          signal.throwIfAborted()
           dispatch(setActiveThreadStatus('EXECUTING'));
           await listenerApi.pause(performActions(signal));
         }
       } catch (err) {
-        if (err instanceof TaskAbortError) {
+        if (signal.aborted || err instanceof TaskAbortError) {
           // don't do toast stuff. this happens when the user aborts the planner so not really an error
           return
         }
@@ -153,10 +173,8 @@ startListening({
         // eg. if tool uses are pending, set them to cancelled or something
         // Vivek: Have handled in the respective tool call (sets it to failure for now)
       } finally {
-        dispatch(setActiveThreadStatus('FINISHED'));
+        if (!signal.aborted) dispatch(setActiveThreadStatus('FINISHED'));
       }
-    } else {
-      listenerApi.cancelActiveListeners();
     }
   }
 });

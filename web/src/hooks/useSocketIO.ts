@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { getState } from '../state/store';
 import { configs } from '../constants';
 
 interface UseSocketIOOptions {
@@ -81,7 +82,10 @@ export function useSocketIO({
 
     // Message events - always register listener with ref
     socket.on('message', (message) => {
-      onMessageRef.current?.(message);
+      const auth = getState().auth;
+      if (socketRef.current === socket && auth.is_authenticated && sessionToken === auth.session_jwt) {
+        onMessageRef.current?.(message);
+      }
     });
 
     // Cleanup on unmount

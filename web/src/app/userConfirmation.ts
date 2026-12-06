@@ -2,10 +2,10 @@ import { dispatch } from "../state/dispatch"
 import { getState } from "../state/store"
 import { sleep } from "../helpers/utils"
 import { toggleUserConfirmation } from "../state/chat/reducer"
-import { abortPlan } from '../state/chat/reducer'
 import { isUndefined } from "lodash"
 
-export async function getUserConfirmation({content, contentTitle, oldContent, override}: {content: string, contentTitle: string, oldContent: string | undefined, override?: boolean}) {
+export async function getUserConfirmation({content, contentTitle, oldContent, override}: {content: string, contentTitle: string, oldContent: string | undefined, override?: boolean}, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const state = getState()
   const isEnabled = isUndefined(override) ? state.settings.confirmChanges : override
   if (!isEnabled) return { userApproved: true, userFeedback: '' }
@@ -13,6 +13,7 @@ export async function getUserConfirmation({content, contentTitle, oldContent, ov
   dispatch(toggleUserConfirmation({show: true, content: content, contentTitle: contentTitle, oldContent: oldContent}))
   
   while (true){
+    signal?.throwIfAborted()
     const state = getState()
     const userConfirmation = state.chat.threads[thread].userConfirmation
     if (userConfirmation.show && userConfirmation.content === content && userConfirmation.userInput != 'NULL'){

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { RootState } from '../../state/store';
+import { RootState, store } from '../../state/store';
 import { toast } from '../../app/toast';
 import { markAsExecuted } from '../../state/notifications/reducer';
 import { notifications as notificationsAPI } from '../../app/api';
@@ -11,7 +11,12 @@ export const NotificationHandler: React.FC = () => {
   const dispatch = useDispatch();
   const { notifications } = useSelector((state: RootState) => state.notifications);
 
+  const auth = useSelector((state: RootState) => state.auth);
+  const ownsNotification = (item: Notification) => auth.is_authenticated &&
+    store.getState().auth === auth && item.profile_id === auth.profile_id;
+
   const executeNotification = async (notification: Notification) => {
+    if (!ownsNotification(notification)) return;
     try {
       if (notification.content.type === 'TOAST') {
         // Display toast notification
@@ -38,6 +43,7 @@ export const NotificationHandler: React.FC = () => {
         }
       }
 
+      if (!ownsNotification(notification)) return;
       // Mark as executed in local state
       dispatch(markAsExecuted(notification.id));
 
@@ -61,7 +67,7 @@ export const NotificationHandler: React.FC = () => {
         executeNotification(notification);
       }
     });
-  }, [notifications]);
+  }, [notifications, auth]);
 
   // This component doesn't render anything - it just handles notification execution
   return null;

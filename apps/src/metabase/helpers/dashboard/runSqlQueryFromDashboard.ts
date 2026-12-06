@@ -1,9 +1,9 @@
 import { DashboardInfo, DatasetResponse } from "./types";
 import { executeQuery, executeMBQLQuery } from '../metabaseAPIHelpers';
 
-export const runSQLQueryFromDashboard = async (sql: string, databaseId: number, templateTags = {}) => {
+export const runSQLQueryFromDashboard = async (sql: string, databaseId: number, templateTags = {}, signal?: AbortSignal) => {
   try {
-    return await executeQuery(sql, databaseId, templateTags) as DatasetResponse;
+    return await executeQuery(sql, databaseId, templateTags, signal) as DatasetResponse;
   } catch (error) {
     let errMessage = error?.response?.message || error.message
     if (errMessage.includes('403')) {
@@ -15,7 +15,7 @@ export const runSQLQueryFromDashboard = async (sql: string, databaseId: number, 
   }
 }
 
-export const runMBQLQueryFromDashboard = async (mbql: any, databaseId: number) => {
-    const response = await executeMBQLQuery(mbql, databaseId) as DatasetResponse;
+export const runMBQLQueryFromDashboard = async (mbql: any, databaseId: number, signal?: AbortSignal) => {
+    const response = await executeMBQLQuery(mbql, databaseId, signal) as DatasetResponse;
     return response;
 }
