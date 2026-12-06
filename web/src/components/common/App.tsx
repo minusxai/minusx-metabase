@@ -47,7 +47,6 @@ import { setBillingInfo } from '../../state/billing/reducer'
 import { useGetUserStateQuery } from '../../app/api/userStateApi'
 import { useGetAtlasMeQuery } from '../../app/api/atlasApi'
 import { setAvailableAssets, setAssetsLoading, setUserCompanies, setUserTeams } from '../../state/settings/reducer'
-import { SupportButton } from './Support'
 import { Markdown } from './Markdown'
 import { getMXToken, setMinusxMode, setStyle, toggleMinusXRoot } from '../../app/rpc'
 import { configs } from '../../constants'
@@ -181,7 +180,6 @@ const AppLoggedIn = forwardRef((_props, ref) => {
   const drMode = useSelector((state: RootState) => state.settings.drMode)
   const currentAgent: AgentType = analystMode ? AGENTS.EXPLORER : drMode ? AGENTS.SIMPLE : AGENTS.CLASSIC
   const isEmbedded = getParsedIframeInfo().isEmbedded as unknown === 'true'
-  const email = useSelector((state: RootState) => state.auth.email)
 
   const agentIconMap: Record<AgentType, any> = {
     [AGENTS.EXPLORER]: BiSolidMapAlt,
@@ -515,7 +513,6 @@ const AppLoggedIn = forwardRef((_props, ref) => {
         {/* { !isSheets && !isEmbedded && <Text fontSize="xs" color="minusxGreen.800" fontWeight={"bold"}>{platformShortcut} to toggle</Text>} */}
         {/* {isEmbedded && <Text fontSize="xs" color="minusxGreen.800" fontWeight={"bold"}>{"Powered by MinusX"}</Text>} */}
         {/* { tool==='metabase' && <Text fontSize="xs" color="minusxGreen.800" fontWeight={"bold"}>[-{metabaseMode} Mode-]</Text>} */}
-        {!isEmbedded && <SupportButton email={email} />}
       </HStack>
     </VStack>
   )

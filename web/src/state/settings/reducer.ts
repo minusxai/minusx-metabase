@@ -88,7 +88,6 @@ interface Settings {
   iframeInfo: IframeInfoWeb,
   confirmChanges: boolean
   demoMode: boolean
-  intercomBooted: boolean
   isRecording: boolean
   aiRules: string
   tableDiff: TableDiff
@@ -132,7 +131,6 @@ const initialState: Settings = {
   iframeInfo: defaultIframeInfoWeb,
   confirmChanges: false,
   demoMode: false,
-  intercomBooted: false,
   isRecording: false,
   aiRules: DEFAULT_MINUSXMD,
   tableDiff: {
