@@ -34,6 +34,7 @@ import { useSelector } from 'react-redux'
 import { login, register } from '../../state/auth/reducer'
 import { dispatch, logoutState, resetState } from '../../state/dispatch'
 import {auth as authModule} from '../../app/api'
+import { startSessionRefresh } from '../../app/api/sessionRefresh'
 import Auth from './Auth'
 import _, { attempt } from 'lodash'
 import { updateAppMode, setAnalystMode, setDRMode, setCurrentEmail, updateNotifyUserStatus } from '../../state/settings/reducer'
@@ -42,8 +43,7 @@ import { RootState, store } from '../../state/store'
 import { getPlatformShortcut } from '../../helpers/platformCustomization'
 import { getParsedIframeInfo } from '../../helpers/origin'
 import { getApp } from '../../helpers/app'
-import { getBillingInfo } from '../../app/api/billing'
-import { setBillingInfo } from '../../state/billing/reducer'
+import { loadBillingInfo } from '../../app/api/billing'
 import { useGetUserStateQuery } from '../../app/api/userStateApi'
 import { useGetAtlasMeQuery } from '../../app/api/atlasApi'
 import { setAvailableAssets, setAssetsLoading, setUserCompanies, setUserTeams } from '../../state/settings/reducer'
@@ -65,7 +65,7 @@ type AgentType = typeof AGENTS[keyof typeof AGENTS]
 import { toast } from '../../app/toast'
 import { captureEvent, GLOBAL_EVENTS } from '../../tracking'
 import NotificationHandler from './NotificationHandler'
-import notificationService from '../../services/notificationService'
+import { startNotificationPolling } from '../../services/notificationService'
 import { useSocketIO } from '../../hooks/useSocketIO'
 import { useCustomCSS } from '../../hooks/useCustomCSS'
 
@@ -175,7 +175,8 @@ const AppLoggedIn = forwardRef((_props, ref) => {
 //   const metabaseMode = useSelector((state: RootState) => state.settings.aiRules) == '' ? 'Basic' : 'Custom'
   
   // Get JWT token for Socket.io authentication
-  const sessionJwt = useSelector((state: RootState) => state.auth.session_jwt)
+  const auth = useSelector((state: RootState) => state.auth)
+  const { session_jwt: sessionJwt, profile_id: profileId } = auth
   const analystMode = useSelector((state: RootState) => state.settings.analystMode)
   const drMode = useSelector((state: RootState) => state.settings.drMode)
   const currentAgent: AgentType = analystMode ? AGENTS.EXPLORER : drMode ? AGENTS.SIMPLE : AGENTS.CLASSIC
@@ -202,6 +203,7 @@ const AppLoggedIn = forwardRef((_props, ref) => {
 
   // Handle atlas data loading and updates
   useEffect(() => {
+    if (store.getState().auth !== auth || (atlasData && atlasData.profile.id !== auth.profile_id)) return
     dispatch(setAssetsLoading(atlasLoading))
 
     if (atlasData && atlasData.accessible_assets) {
@@ -229,7 +231,7 @@ const AppLoggedIn = forwardRef((_props, ref) => {
     if (atlasError) {
       console.warn('[minusx] Failed to load assets from Atlas API:', atlasError)
     }
-  }, [atlasData, atlasLoading, atlasError])
+  }, [auth, atlasData, atlasLoading, atlasError])
   useEffect(() => {
     dispatch(updateThreadID())
   }, [])
@@ -309,55 +311,37 @@ const AppLoggedIn = forwardRef((_props, ref) => {
   }, []) 
 
   useEffect(() => {
-    getBillingInfo().then(billingInfo => {
-      dispatch(setBillingInfo({
-        credits: billingInfo.credits,
-        isSubscribed: billingInfo.subscribed,
-        isEnterpriseCustomer: billingInfo.enterprise_customer || false,
-        stripeCustomerId: billingInfo.stripe_customer_id,
-        infoLoaded: true
-      }))
-    })
-    
-    // Initialize notification service and start polling
-    notificationService.initialize(dispatch);
-    notificationService.startPolling();
-    
-    // Cleanup on unmount
+    if (!auth.is_authenticated || !auth.profile_id) return
+    let mounted = true
+    const isCurrent = () => mounted && store.getState().auth === auth
+    void loadBillingInfo(isCurrent, dispatch)
+    const stopPolling = startNotificationPolling(dispatch, auth.profile_id, isCurrent)
     return () => {
-      notificationService.cleanup();
-    };
-  }, [])
-  useEffect(() => {
-    const attemptRefresh = () => {
-      if (configs.IS_DEV || isEmbedded) {
-        return
-      }
-      authModule.refresh().then(({ expired, changed, session_jwt, profile_id, email }) => {
-        if (expired) {
-          logoutState()
-          toast({
-            title: 'Logged Out',
-            description: "Please login again",
-            status: 'error',
-            duration: 5000,
-            isClosable: true,
-            position: 'bottom-right',
-          })
-        } else if (changed) {
-          dispatch(login({
-            session_jwt,
-            profile_id,
-            email,
-          }))
-          captureEvent(GLOBAL_EVENTS.user_token_refresh, { email, profile_id })
-        }
-      })
+      mounted = false
+      stopPolling()
     }
-    const interval = setInterval(attemptRefresh, 10 * 60 * 1000)
-    attemptRefresh()
-    return () => clearInterval(interval)
-  })
+  }, [auth])
+  useEffect(() => {
+    if (configs.IS_DEV || isEmbedded) return
+    return startSessionRefresh(
+      () => store.getState().auth,
+      () => {
+        logoutState()
+        toast({
+          title: 'Logged Out',
+          description: "Please login again",
+          status: 'error',
+          duration: 5000,
+          isClosable: true,
+          position: 'bottom-right',
+        })
+      },
+      session => {
+        dispatch(login(session))
+        captureEvent(GLOBAL_EVENTS.user_token_refresh, { email: session.email, profile_id: session.profile_id })
+      },
+    )
+  }, [isEmbedded, profileId])
   const sidePanelTabName = useSelector((state: RootState) => state.settings.sidePanelTabName)
 //   const isDevToolsOpen = useSelector((state: RootState) => state.settings.isDevToolsOpen)
   const platformShortcut = getPlatformShortcut()
@@ -624,10 +608,10 @@ const AppBody = forwardRef((_props, ref) => {
 
   if (appMode === 'sidePanel') {
     return (
-      <>
+      <React.Fragment key={auth.profile_id}>
         {isDevToolsOpen && <DevToolsBox />}
         <AppLoggedIn ref={ref}/>
-      </>
+      </React.Fragment>
     )
   }
 })

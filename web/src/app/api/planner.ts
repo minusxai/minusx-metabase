@@ -22,6 +22,7 @@ export const getLLMResponse = async (payload: any, signal?: AbortSignal, deepres
       },
       signal
     }).catch((error: Error | AxiosError) => {
+      signal?.throwIfAborted()
       // check if unauthorized response, logout and throw error
       // otherwise pass error up
       if (payload.isPrewarm) {

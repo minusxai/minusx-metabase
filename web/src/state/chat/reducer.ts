@@ -176,6 +176,7 @@ export interface ChatThread {
   tasks: Tasks
   id: string
   planningMessage?: { message: string, conversationID: string }
+  ignoreStreamingAfterCancel?: boolean
   streamingContents?: Array<StreamingContent>
   streamingToolCalls?: Array<StreamingToolCall>
 }
@@ -208,23 +209,13 @@ export function getID() {
   return currentSessionID + '_' + getParsedIframeInfo().r
 }
 
-function generateNextThreadID(currentID?: string): string {
-  if (!currentID) {
-    return `v0-${getID()}-0`
-  }
-  
-  let newIndex = 0
-  try {
-    const splitID = currentID.split('-')
-    const oldIndex = splitID[splitID.length - 1]
-    newIndex = parseInt(oldIndex) + 1
-  } catch (e) {
-    newIndex = Date.now() % 1000000
-  }
-  return `v0-${getID()}-${newIndex}`
+// IDs must stay unique on logout, history edits, and branching in the same tab.
+let nextThreadNumber = 0
+function generateNextThreadID(): string {
+  return `v0-${getID()}-${nextThreadNumber++}`
 }
 
-const initialState: ChatState = {
+const initialState = (): ChatState => ({
   threads: [{
     index: 0,
     debugChatIndex: -1,
@@ -238,9 +229,14 @@ const initialState: ChatState = {
   }],
   activeThread: 0,
   last_warmed_on: 0
-}
+})
 
 const getActiveThread = (state: ChatState) => state.threads[state.activeThread]
+
+function getStreamingThread(state: ChatState, conversationID: string) {
+  const thread = getActiveThread(state)
+  if (thread?.id === conversationID && thread.status === 'PLANNING' && !thread.ignoreStreamingAfterCancel) return thread
+}
 
 const getMessages = (state: ChatState) => getActiveThread(state).messages
 
@@ -322,13 +318,13 @@ export const chatSlice = createSlice({
         return
       }
       activeThread.messages = activeThread.messages.slice(0, messageIndex)
-      activeThread.id = generateNextThreadID(activeThread.id)
+      activeThread.id = generateNextThreadID()
     },
     updateThreadID: (
       state,
     ) => {
       const activeThread = getActiveThread(state)
-      activeThread.id = generateNextThreadID(activeThread.id)
+      activeThread.id = generateNextThreadID()
     },
     addActionPlanMessage: (
       state,
@@ -707,8 +703,7 @@ export const chatSlice = createSlice({
         });
       }
       state.activeThread = state.threads.length
-      const previousID = state.threads[state.threads.length - 1].id
-      const newID = generateNextThreadID(previousID)
+      const newID = generateNextThreadID()
       state.threads.push({
         index: state.threads.length,
         messages: [],
@@ -826,6 +821,28 @@ export const chatSlice = createSlice({
       // Check if all questions are answered
       clarification.isCompleted = clarification.answers.length === clarification.questions.length
     },
+    cancelThreadTurn: (state, action: PayloadAction<{ index: number, id: string }>) => {
+      const thread = state.threads[action.payload.index]
+      if (!thread || thread.id !== action.payload.id) return
+      thread.status = 'FINISHED'
+      // Socket previews only carry the conversation ID, so cancelled and new turns
+      // in this conversation cannot be disambiguated. HTTP replies remain authoritative.
+      thread.ignoreStreamingAfterCancel = true
+      thread.userConfirmation = initialUserConfirmationState
+      thread.clarification = initialClarificationState
+      thread.planningMessage = undefined
+      thread.streamingContents = undefined
+      thread.streamingToolCalls = undefined
+      for (const message of thread.messages) {
+        if (message.role === 'tool' && !message.action.finished) {
+          message.action = { ...message.action, finished: true, status: 'INTERRUPTED' }
+          message.updatedAt = Date.now()
+        } else if (message.role === 'assistant' && message.content.type === 'ACTIONS' && !message.content.finished) {
+          message.content.finished = true
+          message.updatedAt = Date.now()
+        }
+      }
+    },
     abortPlan: (state) => {
       const thread = state.activeThread
       const activeThread = state.threads[thread]
@@ -874,8 +891,7 @@ export const chatSlice = createSlice({
         }
         
         // Generate new thread ID
-        const previousID = state.threads[state.threads.length - 1].id
-        const newID = generateNextThreadID(previousID)
+        const newID = generateNextThreadID()
         
         // Clone messages up to and including the specified index (threadHistory already calculated the correct endpoint)
         const endIndex = Math.min(upToMessageIndex, sourceThread.messages.length - 1);
@@ -922,12 +938,9 @@ export const chatSlice = createSlice({
     },
     setPlanningMessage: (state, action: PayloadAction<{ message: string, conversationID: string }>) => {
       const { message, conversationID } = action.payload
-      // Find the thread with matching conversationID
-      const targetThread = state.threads.find(thread => thread.id === conversationID)
+      const targetThread = getStreamingThread(state, conversationID)
       if (targetThread) {
         targetThread.planningMessage = { message, conversationID }
-      } else {
-        console.warn('[minusx] setPlanningMessage: No thread found for conversationID', conversationID, 'Available threads:', state.threads.map(t => t.id))
       }
     },
     clearPlanningMessage: (state) => {
@@ -937,12 +950,8 @@ export const chatSlice = createSlice({
     appendStreamingContent: (state, action: PayloadAction<{ id: string, chunk: string, conversationID: string, seq: number }>) => {
       const { id, chunk, conversationID, seq } = action.payload
 
-      // Find the thread with matching conversationID
-      const targetThread = state.threads.find(thread => thread.id === conversationID)
-      if (!targetThread) {
-        console.warn('[minusx] appendStreamingContent: No thread found for conversationID', conversationID, 'Available threads:', state.threads.map(t => t.id))
-        return
-      }
+      const targetThread = getStreamingThread(state, conversationID)
+      if (!targetThread) return
 
       // Initialize array if needed
       if (!targetThread.streamingContents) {
@@ -980,12 +989,8 @@ export const chatSlice = createSlice({
     appendStreamingToolCall: (state, action: PayloadAction<{ id: string, agentName: string, status: 'DOING' | 'SUCCESS' | 'FAILURE', finished: boolean, conversationID: string }>) => {
       const { id, agentName, status, finished, conversationID } = action.payload
 
-      // Find the thread with matching conversationID
-      const targetThread = state.threads.find(thread => thread.id === conversationID)
-      if (!targetThread) {
-        console.warn('[minusx] appendStreamingToolCall: No thread found for conversationID', conversationID, 'Available threads:', state.threads.map(t => t.id))
-        return
-      }
+      const targetThread = getStreamingThread(state, conversationID)
+      if (!targetThread) return
 
       // Initialize array if needed
       if (!targetThread.streamingToolCalls) {
@@ -1013,6 +1018,6 @@ export const chatSlice = createSlice({
 })
 
 // Action creators are generated for each case reducer function
-export const { addUserMessage, deleteUserMessage, addActionPlanMessage, addActionPlanMessageV2, startAction, finishAction, interruptPlan, startNewThread, addReaction, removeReaction, updateDebugChatIndex, setActiveThreadStatus, toggleUserConfirmation, setUserConfirmationInput, toggleClarification, setClarificationAnswer, switchToThread, abortPlan, updateThreadID, updateLastWarmedOn, clearTasks, cloneThreadFromHistory, setUserConfirmationFeedback, setPlanningMessage, clearPlanningMessage, appendStreamingContent, clearStreamingContent, appendStreamingToolCall, clearStreamingToolCalls } = chatSlice.actions
+export const { cancelThreadTurn, addUserMessage, deleteUserMessage, addActionPlanMessage, addActionPlanMessageV2, startAction, finishAction, interruptPlan, startNewThread, addReaction, removeReaction, updateDebugChatIndex, setActiveThreadStatus, toggleUserConfirmation, setUserConfirmationInput, toggleClarification, setClarificationAnswer, switchToThread, abortPlan, updateThreadID, updateLastWarmedOn, clearTasks, cloneThreadFromHistory, setUserConfirmationFeedback, setPlanningMessage, clearPlanningMessage, appendStreamingContent, clearStreamingContent, appendStreamingToolCall, clearStreamingToolCalls } = chatSlice.actions
 
 export default chatSlice.reducer

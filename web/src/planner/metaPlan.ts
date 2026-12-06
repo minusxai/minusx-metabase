@@ -19,12 +19,23 @@ const getMessageHistory = () => {
   return messageHistory
 }
 
+import { getConversationSignal } from './conversationSignal'
+
 export async function metaPlanner({text}: {text: string}) {
   
-  let steps = await getMetaPlan(text, [], getMessageHistory())
+  const signal = getConversationSignal()
+  const requestSteps = async (steps: string[]) => {
+    try {
+      return await getMetaPlan(text, steps, getMessageHistory(), signal)
+    } catch (error) {
+      if (signal.aborted) return []
+      throw error
+    }
+  }
+  let steps = await requestSteps([])
   console.log('Initial steps are', steps)
 
-  while (!isEmpty(steps)) {
+  while (!signal.aborted && !isEmpty(steps)) {
     const step = steps.shift()
     const content: DefaultMessageContent = {
       type: "DEFAULT",
@@ -36,6 +47,7 @@ export async function metaPlanner({text}: {text: string}) {
     let shouldContinue = true
     while (true) {
       await sleep(500)
+      if (signal.aborted) return
       const state = getState()
       const thread = state.chat.activeThread
       const threadStatus = state.chat.threads[thread].status
@@ -54,7 +66,7 @@ export async function metaPlanner({text}: {text: string}) {
       break;
     }
     
-    const newSteps = await getMetaPlan(text, steps, getMessageHistory())
+    const newSteps = await requestSteps(steps)
     if (!isEmpty(newSteps)) {
       steps = newSteps
     }

@@ -89,7 +89,7 @@ export class JupyterController extends AppController<JupyterNotebookState> {
     await this.uHighlight({ query: "select_cell", index: cell_index });
     const state = await this.app.getState();
     const cell = state.cells[cell_index];
-    const userApproved = await RPCs.getUserConfirmation({content: value, contentTitle: "Accept below code?", oldContent: cell.source});
+    const { userApproved } = await RPCs.getUserConfirmation({content: value, contentTitle: "Accept below code?", oldContent: cell.source}, this.actionSignal);
     await this.uHighlight({ query: "select_cell", index: cell_index });
     if (!userApproved) {
       throw new Error("Action (and subsequent plan) cancelled!");
@@ -137,6 +137,7 @@ export class JupyterController extends AppController<JupyterNotebookState> {
 
   async waitForCellExecution({ index }: { index: number }) {
     while (true) {
+      this.actionSignal?.throwIfAborted();
       const state = await this.app.getState();
       const cell = state.cells[index];
       // check if cell.inputAreaPrompt has an asterisk (it can be anywhere in the string)
@@ -203,6 +204,7 @@ export class JupyterController extends AppController<JupyterNotebookState> {
 
   async sendNotebookToGoogleDoc() {
     const notebook = await this.app.getState();
+    this.actionSignal?.throwIfAborted();
     let response = await RPCs.forwardToTab("gdoc", JSON.stringify(notebook))
     return response;
   }

@@ -23,6 +23,7 @@ import { getApp } from '../helpers/app';
 import { getParsedIframeInfo, IframeInfoWeb } from '../helpers/origin';
 import { captureEvent, GLOBAL_EVENTS, identifyUser, setGlobalProperties } from '../tracking';
 import { useAppFromExternal } from './rpc';
+import { isDevelopmentTurn, isParentMessage, parentTargetOrigin } from './parentBridge';
 import { Button } from '@chakra-ui/react';
 import { convertToMarkdown } from '../helpers/LLM/remote';
 import { setInstructions } from '../state/thumbnails/reducer';
@@ -68,8 +69,9 @@ if (configs.IS_DEV) {
 
 const initRPCSync = (ref: React.RefObject<HTMLInputElement>) => {
     window.addEventListener('message', (event) => {
+        if (!isParentMessage(event)) return
         const rpcEvent = event.data
-        if (!rpcEvent.id && rpcEvent.type == 'STATE_SYNC') {
+        if (rpcEvent?.type === 'STATE_SYNC' && rpcEvent.payload) {
             if (rpcEvent.payload.key == 'class-closed') {
                 if (rpcEvent.payload.value == false) {
                     ref.current?.focus()
@@ -110,18 +112,10 @@ const initRPCSync = (ref: React.RefObject<HTMLInputElement>) => {
                 const pathValue = rpcEvent.payload.value
                 onMBSubscription(pathValue)
             }
-        } else if (rpcEvent && rpcEvent.type == 'CROSS_TAB_REQUEST') {
+        } else if (isDevelopmentTurn(event, configs.IS_DEV)) {
             const { uuid, message } = rpcEvent
-            useAppFromExternal({text: message}).then(response => {
-                let rootParent = window.parent
-                while (rootParent != rootParent.parent) {
-                    rootParent = rootParent.parent
-                }
-                rootParent.postMessage({
-                    type: 'RESPONSE',
-                    uuid,
-                    payload: response
-                }, "*")
+            void useAppFromExternal({text: message}, payload => {
+                window.parent.postMessage({ type: 'RESPONSE', uuid, payload }, parentTargetOrigin(event.origin))
             })
         }
     })

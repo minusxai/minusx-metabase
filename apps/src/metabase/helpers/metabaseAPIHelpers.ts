@@ -508,7 +508,7 @@ export async function searchUserQueries(id: number, dbId: number, query: string)
 /**
  * Execute SQL query with standardized error handling
  */
-export async function executeQuery(sql: string, databaseId: number, templateTags = {}) {
+export async function executeQuery(sql: string, databaseId: number, templateTags = {}, signal?: AbortSignal) {
   return await executeDatasetQuery({
     database: databaseId,
     type: "native",
@@ -516,19 +516,19 @@ export async function executeQuery(sql: string, databaseId: number, templateTags
       query: sql,
       'template-tags': templateTags
     }
-  });
+  }, signal);
 }
 
 /**
  * Execute MBQL query with standardized error handling
  * This is used for running MBQL queries in dashboard or unknown pages
  */
-export async function executeMBQLQuery(mbql: any, databaseId: number) {
+export async function executeMBQLQuery(mbql: any, databaseId: number, signal?: AbortSignal) {
     return await executeMBQLDatasetQuery({
         database: databaseId,
         type: "query",
         query: mbql
-    });
+    }, signal);
 }
 
 /**

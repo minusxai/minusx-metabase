@@ -33,6 +33,7 @@ export function Action(metadata: ActionMetadata) {
 //   ((...args: any) => ActionReturn) : T[K] }
 export abstract class AppController<T> {
   protected app: App<T>;
+  protected actionSignal?: AbortSignal;
 
   constructor(app: App<T>) {
     this.app = app;
@@ -92,44 +93,58 @@ export abstract class AppController<T> {
 
   async uClick({ query, index = 0 }) {
     const selectorMap = await this.app.getQuerySelectorMap();
+    this.actionSignal?.throwIfAborted();
     const selector = selectorMap[query];
     return await RPCs.uClick(selector, index);
   }
 
   async uDblClick({ query, index = 0 }) {
     const selectorMap = await this.app.getQuerySelectorMap();
+    this.actionSignal?.throwIfAborted();
     const selector = selectorMap[query];
     return await RPCs.uDblClick(selector, index);
   }
 
   async scrollIntoView({ query, index = 0 }) {
     const selectorMap = await this.app.getQuerySelectorMap();
+    this.actionSignal?.throwIfAborted();
     const selector = selectorMap[query];
     return await RPCs.scrollIntoView(selector, index);
   }
 
   async uHighlight({ query, index = 0 }) {
     const selectorMap = await this.app.getQuerySelectorMap();
+    this.actionSignal?.throwIfAborted();
     const selector = selectorMap[query];
     return await RPCs.uHighlight(selector, index);
   }
 
   async setValue({ query, value = "", index = 0 }) {
     const selectorMap = await this.app.getQuerySelectorMap();
+    this.actionSignal?.throwIfAborted();
     const selector = selectorMap[query];
-    await getRippleEffect(selector, index);
+    await getRippleEffect(selector, index, this.actionSignal);
     await this.uDblClick({ query, index });
+    this.actionSignal?.throwIfAborted();
     await RPCs.typeText(selector, '{ArrowLeft}', index)
+    this.actionSignal?.throwIfAborted();
     await RPCs.uSelectAllText(true)
+    this.actionSignal?.throwIfAborted();
     await RPCs.dragAndDropText(selector, value, index)
+    this.actionSignal?.throwIfAborted();
     await RPCs.typeText(selector, '{ArrowLeft}', index)
   }
 
-  async runAction(fn: string, args: any) {
+  async runAction(fn: string, args: any, signal?: AbortSignal) {
     let renderInfo: ActionRenderInfo = {}
     // @ts-ignore: Check if controller has function and execute!
     let preExecutionState = await this.app.getState();
-    let result = await this[fn](args);
+    signal?.throwIfAborted();
+    // Nested tool methods keep their own turn signal, including across awaits.
+    const invocation: this = Object.create(this);
+    invocation.actionSignal = signal;
+    const result = await invocation[fn](args);
+    signal?.throwIfAborted();
     // get render info if it exists
     const metadata = Reflect.getMetadata('actionMetadata', this, fn);
     if (metadata) {
@@ -146,9 +161,10 @@ export abstract class AppController<T> {
   }
 }
 
-const getRippleEffect = async (selector, index) => {
+const getRippleEffect = async (selector, index, signal?: AbortSignal) => {
   const queryResponse = await RPCs.queryDOMSingle({ selector });
   const coords = get(queryResponse, `[${index}].coords`);
+  signal?.throwIfAborted();
   if (coords) {
     const { x, y } = coords;
     const rippleTime = 500;

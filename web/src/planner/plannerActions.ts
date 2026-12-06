@@ -1,4 +1,5 @@
 import _ from 'lodash'
+import { getConversationSignal } from './conversationSignal'
 import { dispatch } from '../state/dispatch'
 import { MessageIndex, finishAction, interruptPlan, FinishedActionStatus, ActionPlanChatMessage } from '../state/chat/reducer'
 import { getState } from '../state/store'
@@ -35,16 +36,18 @@ export const parseArguments = (actionArgs: string, fn: string): any => {
 }
 
 
-export const executeAction = async (action: ExecutableAction): Promise<ActionReturnValue> => {
+export const executeAction = async (action: ExecutableAction, signal: AbortSignal = getConversationSignal()): Promise<ActionReturnValue> => {
   const { index } = action;
   const actionArgs = action['args']
   const fn = action['function']
   try {
+    signal.throwIfAborted()
     const args = parseArguments(actionArgs, fn)
-    let returnValue = await getApp().actionController.runAction(fn, args)
-    console.log('Successfully completed action', fn, 'with args', args)
+    const returnValue = await getApp().actionController.runAction(fn, args, signal)
+    signal.throwIfAborted()
     return { index, returnValue, status: 'SUCCESS' }
   } catch (err) {
+    if (signal.aborted) return { index, returnValue: undefined, status: 'INTERRUPTED' }
     console.error(err)
     toast({
       title: 'Action Incomplete',
@@ -66,6 +69,7 @@ window.__EXECUTE_ACTION__ = async(action: ExecutableAction) => {
 
 
 export const performActions = async (signal: AbortSignal) => {
+  signal.throwIfAborted()
   const thread = getState().chat.activeThread
   const activeThread = getState().chat.threads[thread]
   const messageHistory = activeThread.messages
@@ -114,8 +118,10 @@ export const performActions = async (signal: AbortSignal) => {
     return
   }
   while (!_.isEmpty(actionsStack)) {
+    signal.throwIfAborted()
     const action = actionsStack.pop() as ExecutableAction
-    const { index, status, returnValue } = await executeAction(action)
+    const { index, status, returnValue } = await executeAction(action, signal)
+    signal.throwIfAborted()
     if (status == 'FAILURE') {
       console.log('Perform Actions Error, aborting plan midway')
       dispatch(finishAction({
@@ -128,21 +134,12 @@ export const performActions = async (signal: AbortSignal) => {
       }))
       break
     }
-    console.log('Return value content is', returnValue)
     dispatch(finishAction({
       messageID: index,
       actionStatus: status,
       content: returnValue
     }))
-    // just throw an error if the signal is aborted
-    // pass the messageID to the error so we can see where it was aborted
-    if (signal.aborted) {
-      dispatch(interruptPlan({
-        planID,
-        actionStatus: 'INTERRUPTED'
-      }))
-      signal.throwIfAborted()
-    }
+
   }
   console.log("actually done with all actions, setting status to finished")
 }

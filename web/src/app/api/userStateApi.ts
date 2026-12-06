@@ -1,6 +1,7 @@
 import { createApi } from '@reduxjs/toolkit/query/react'
 import { createConcurrencyBaseQuery } from './concurrency'
 import { configs } from '../../constants'
+import type { RootState } from '../../state/store'
 
 export interface MemoryData {
   content: string
@@ -41,9 +42,11 @@ export const userStateApi = createApi({
       transformResponse: (response: any) => {
         return response.success ? response.data : {}
       },
-      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+      async onQueryStarted(_arg, { dispatch, getState, queryFulfilled }) {
+        const owner = (getState() as RootState).auth
         try {
           const { data } = await queryFulfilled
+          if ((getState() as RootState).auth !== owner) return
           dispatch(
             userStateApi.util.updateQueryData('getUserState', undefined, () => data)
           )
@@ -79,9 +82,11 @@ export const userStateApi = createApi({
       transformResponse: (response: any) => {
         return response.success ? response.data : {}
       },
-      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+      async onQueryStarted(_arg, { dispatch, getState, queryFulfilled }) {
+        const owner = (getState() as RootState).auth
         try {
           const { data } = await queryFulfilled
+          if ((getState() as RootState).auth !== owner) return
           dispatch(
             userStateApi.util.updateQueryData('getUserState', undefined, () => data)
           )

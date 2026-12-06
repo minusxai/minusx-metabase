@@ -207,9 +207,17 @@ export async function intelligentThreadStart(getState: () => RootState): Promise
   restored: boolean;
   matchingSQL?: string;
 }> {
+  const { auth, chat } = getState();
+  const initialThread = chat.threads[chat.activeThread];
+  const isCurrent = () => {
+    const current = getState();
+    return current.auth === auth && current.chat.activeThread === chat.activeThread
+      && current.chat.threads[current.chat.activeThread] === initialThread;
+  };
   try {
     // Get current SQL from the page
     const currentURL = await queryURL()
+    if (!isCurrent()) return { restored: false };
     let currentSQL = ''
     let currentMBQL = ''
     try {
@@ -261,6 +269,7 @@ export async function intelligentThreadStart(getState: () => RootState): Promise
     }
     
   } catch (error) {
+    if (!isCurrent()) return { restored: false };
     console.error('Error in intelligentThreadStart:', error);
     // Fallback to normal thread start on any error
     dispatch(startNewThread());

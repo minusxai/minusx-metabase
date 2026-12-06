@@ -15,7 +15,10 @@ it('limits each request to the current session and the configured API origin', a
   });
   let session: string | undefined = 'first-user';
   attachSessionAuth(client, api, () => session);
-  expect((await client.post(api + '/planner')).data).toBe('Bearer first-user');
+  const first = client.post(api + '/planner');
+  session = 'second-user';
+  expect((await first).data).toBe('Bearer first-user');
+
   expect((await client.put('https://storage.example.test/upload')).data).toBeNull();
   expect((await client.get('http://api.example.test/path')).data).toBeNull();
   expect((await client.get('/resource')).data).toBeNull();

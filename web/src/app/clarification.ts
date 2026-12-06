@@ -3,7 +3,8 @@ import { getState } from "../state/store"
 import { sleep } from "../helpers/utils"
 import { toggleClarification, ClarificationQuestion, ClarificationAnswer } from "../state/chat/reducer"
 
-export async function clarify({questions}: {questions: ClarificationQuestion[]}): Promise<ClarificationAnswer[]> {
+export async function clarify({questions}: {questions: ClarificationQuestion[]}, signal?: AbortSignal): Promise<ClarificationAnswer[]> {
+  signal?.throwIfAborted()
   const state = getState()
   const thread = state.chat.activeThread
   
@@ -12,6 +13,7 @@ export async function clarify({questions}: {questions: ClarificationQuestion[]})
   
   // Poll for completion
   while (true) {
+    signal?.throwIfAborted()
     const currentState = getState()
     const clarification = currentState.chat.threads[thread].clarification
     

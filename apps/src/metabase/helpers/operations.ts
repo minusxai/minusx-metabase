@@ -89,8 +89,9 @@ export async function getAndFormatOutputTable(_type: string = ''): Promise<strin
   return outputTableMarkdown;
 }
 
-export const waitForQueryExecution = async () => {
+export const waitForQueryExecution = async (signal?: AbortSignal) => {
   while (true) {
+    signal?.throwIfAborted();
     const running = await isQueryRunning();
     if (!running) {
       return;

@@ -67,7 +67,7 @@ export class PosthogController extends AppController<PosthogAppState> {
       // no error, can run. need to wait for the run button to be enabled? todo
       await this.wait({ time: 500})
       await this.uClick({ query: "run_button" });
-      await waitForQueryExecution();
+      await waitForQueryExecution(this.actionSignal);
       const sqlErrorMessage = await getSqlErrorMessageFromDOM();
       if (sqlErrorMessage) {
         actionContent.content = "Error: " + sqlErrorMessage;

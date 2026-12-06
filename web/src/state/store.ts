@@ -1,6 +1,6 @@
 import { Action, combineReducers, configureStore, createListenerMiddleware } from '@reduxjs/toolkit'
 import chat, { initialUserConfirmationState, initialClarificationState, initialTasks, getID } from './chat/reducer'
-import auth from './auth/reducer'
+import auth, { login } from './auth/reducer'
 import thumbnails from './thumbnails/reducer'
 import settings, { DEFAULT_TABLES, DEFAULT_MINUSXMD } from './settings/reducer'
 import { ContextCatalog } from '../helpers/utils'
@@ -39,6 +39,12 @@ const rootReducer = (state: any, action: any) => {
   let updatedState = state;
 
   switch (action.type) {
+    case login.type:
+      if (state?.auth?.is_authenticated && state.auth.profile_id !== action.payload.profile_id) {
+        // Give a direct account switch the same clean start as logging out and signing in.
+        updatedState = { configs: state.configs };
+      }
+      break;
     case 'reset':
       updatedState = {
         auth: state.auth,
