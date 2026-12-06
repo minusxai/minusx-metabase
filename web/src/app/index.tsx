@@ -22,10 +22,8 @@ import { onSubscription } from '../helpers/documentSubscription';
 import { getApp } from '../helpers/app';
 import { getParsedIframeInfo, IframeInfoWeb } from '../helpers/origin';
 import { captureEvent, GLOBAL_EVENTS, identifyUser, setGlobalProperties } from '../tracking';
-import { useAppFromExternal } from './rpc';
-import { isDevelopmentTurn, isParentMessage, parentTargetOrigin } from './parentBridge';
+import { isParentMessage } from './parentBridge';
 import { Button } from '@chakra-ui/react';
-import { convertToMarkdown } from '../helpers/LLM/remote';
 import { setInstructions } from '../state/thumbnails/reducer';
 import { endTranscript, storeTranscripts } from '../helpers/recordings';
 import { onNativeEvent } from '../helpers/nativeEvents';
@@ -112,11 +110,6 @@ const initRPCSync = (ref: React.RefObject<HTMLInputElement>) => {
                 const pathValue = rpcEvent.payload.value
                 onMBSubscription(pathValue)
             }
-        } else if (isDevelopmentTurn(event, configs.IS_DEV)) {
-            const { uuid, message } = rpcEvent
-            void useAppFromExternal({text: message}, payload => {
-                window.parent.postMessage({ type: 'RESPONSE', uuid, payload }, parentTargetOrigin(event.origin))
-            })
         }
     })
 }

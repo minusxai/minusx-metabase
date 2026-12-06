@@ -1020,4 +1020,10 @@ export const chatSlice = createSlice({
 // Action creators are generated for each case reducer function
 export const { cancelThreadTurn, addUserMessage, deleteUserMessage, addActionPlanMessage, addActionPlanMessageV2, startAction, finishAction, interruptPlan, startNewThread, addReaction, removeReaction, updateDebugChatIndex, setActiveThreadStatus, toggleUserConfirmation, setUserConfirmationInput, toggleClarification, setClarificationAnswer, switchToThread, abortPlan, updateThreadID, updateLastWarmedOn, clearTasks, cloneThreadFromHistory, setUserConfirmationFeedback, setPlanningMessage, clearPlanningMessage, appendStreamingContent, clearStreamingContent, appendStreamingToolCall, clearStreamingToolCalls } = chatSlice.actions
 
+export function finishArchivedTurns(history: ChatState): ChatState {
+  return history.threads.reduce((state, thread, index) =>
+    thread.status === 'FINISHED' ? state : chatSlice.reducer(state, cancelThreadTurn({ index, id: thread.id })),
+  history)
+}
+
 export default chatSlice.reducer

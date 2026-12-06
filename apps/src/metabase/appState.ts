@@ -1,11 +1,11 @@
-import { addNativeEventListener, RPCs, configs, renderString, getParsedIframeInfo, unsubscribe, captureEvent, GLOBAL_EVENTS } from "web";
+import { RPCs, configs, renderString, getParsedIframeInfo, unsubscribe, captureEvent, GLOBAL_EVENTS } from "web";
 import { DefaultAppState } from "../base/appState";
 import { MetabaseController } from "./appController";
 import { DB_INFO_DEFAULT, metabaseInternalState } from "./defaultState";
 import { convertDOMtoState, MetabaseAppState } from "./helpers/DOMToState";
-import { cloneDeep, get, isEmpty, memoize, times } from "lodash";
+import { cloneDeep, get, isEmpty, times } from "lodash";
 import type { DOMQueryMapResponse, HTMLJSONNode } from "extension/types";
-import { subscribe, setInstructions, dispatch } from "web";
+import { subscribe } from "web";
 import { getRelevantTablesForSelectedDb } from "./helpers/getDatabaseSchema";
 import { getDatabaseTablesAndModelsWithoutFields, getDatabaseTablesModelsCardsWithoutFields } from "./helpers/metabaseAPIHelpers";
 import { querySelectorMap } from "./helpers/querySelectorMap";
@@ -15,8 +15,6 @@ import { subscribeMB } from "./helpers/stateSubscriptions";
 import { MetabasePageType, determineMetabasePageType } from "./helpers/utils";
 
 const runStoreTasks = createRunner()
-const explainSQLTasks = createRunner()
-const highlightTasks = createRunner()
 
 /**
  * Create intro banner HTML structure
@@ -53,54 +51,11 @@ async function createIntroBannerElement(options: {
     children: [item]
   }));
 
-  // Check if dbId is defined
-  const dbId = await getSelectedDbId();
-  const showAskButton = dbId !== undefined && dbId !== null;
-
-  // Create question list items with event listeners
-  const questionListItems: HTMLJSONNode[] = await Promise.all(supportedQuestions.map(async (q, index) => {
-    const buttonId = `minusx-intro-ask-btn-${Date.now()}-${index}`;
-
-    const listItemChildren: (string | HTMLJSONNode)[] = [`• ${q} `];
-
-    // Only add the Ask button if dbId is defined
-    if (showAskButton) {
-      // Set up event listener for this specific button
-      addNativeEventListener({
-        type: "CSS",
-        selector: `#${buttonId}`,
-      }, async () => {
-        console.log('Question button clicked:', q);
-        RPCs.createNewThreadIfNeeded();
-        RPCs.toggleMinusXRoot('closed', false);
-        RPCs.addUserMessage({
-          content: {
-            type: "DEFAULT",
-            text: q,
-            images: []
-          },
-        });
-      }, ['click']);
-
-      listItemChildren.push({
-        tag: 'span',
-        attributes: {
-          style: 'background-color: #16a085; color: white; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; margin-left: 4px; padding: 1px 8px; display: inline-block; font-weight: 500;',
-          id: buttonId,
-          class: `minusx-intro-ask-btn`
-        },
-        children: ['Ask 🔍']
-      });
-    }
-
-    const listItem: HTMLJSONNode = {
-      tag: 'li',
-      attributes: { style: 'margin-bottom: 8px;', class: '' },
-      children: listItemChildren
-    };
-    return listItem;
-  }));
-
+  const questionListItems: HTMLJSONNode[] = supportedQuestions.map(question => ({
+    tag: 'li',
+    attributes: { style: 'margin-bottom: 8px;', class: '' },
+    children: [`• ${question}`]
+  }))
 
   // Build children array conditionally
   const children: (string | HTMLJSONNode)[] = [
@@ -231,7 +186,7 @@ async function createIntroBannerElement(options: {
             style: 'color: #333; font-size: 18px; font-weight: 600; margin: 0 0 12px 0;',
             class: ''
           },
-          children: ['✅ Here are a few things you can ask MinusX']
+          children: ['Example questions']
         },
         {
           tag: 'div',
@@ -504,66 +459,6 @@ const getBaseStyles = () => `
   }
 `;
 
-const getHighlightStyles = () => `
-  /* Highlight button styles */
-  .cm-selectionLayer {
-    z-index: 2 !important;
-  }
-  div.cm-selectionLayer > div.cm-selectionBackground {
-    background: rgba(100, 180, 255, 0.4) !important;
-    pointer-events: none !important;
-  }
-  .cm-selectionLayer span {
-    display: none;
-  }
-  .cm-selectionLayer span:nth-child(1) {
-    display: block;
-  }
-  .ace_marker-layer {
-    z-index: 2 !important;
-    pointer-events: auto !important;
-  }
-  .ace_marker-layer:empty {
-    display: none !important;
-  }
-  div.ace_marker-layer > div.ace_selection {
-    background: rgba(100, 180, 255, 0.4) !important;
-  }
-  
-  div.ace_marker-layer > div.ace_selected-word {
-    background: rgba(100, 180, 255, 0.4) !important;
-  }
-
-  .ace_layer > .ace_selection > .minusx_highlight_button {
-    display: none;
-  }
-
-  .ace_layer > .ace_selection:last-of-type > .minusx_highlight_button {
-    display: block;
-  }
-
-  .cm-selectionLayer > .cm-selectionBackground > .minusx_highlight_button {
-    display: none;
-  }
-
-  .cm-selectionLayer > .cm-selectionBackground:last-of-type > .minusx_highlight_button {
-    display: block;
-  }
-
-  #explain-snippet {
-    background-color: #519ee4;
-    color: white;
-    cursor: pointer;
-    pointer-events: auto !important;
-  }
-  #modify-snippet {
-    background-color: #519ee4;
-    color: white;
-    cursor: pointer;
-    pointer-events: auto !important;
-  }
-`;
-
 function minifyDbs(allDBs: any) {
   return Object.values(allDBs || {}).map((db: any) => ({ id: db.id, name: db.name }))
 }
@@ -657,115 +552,6 @@ export class MetabaseState extends DefaultAppState<MetabaseAppState> {
       await this.triggerMetabaseStateUpdate(url, elements)
     })
 
-    const appSettings = await RPCs.getAppSettings()
-    const enableHighlightHelpers = appSettings.enable_highlight_helpers
-
-    if (enableHighlightHelpers) {
-      const explainButtonJSON = {
-      tag: 'div',
-      attributes: {
-        style: 'position: absolute; bottom: -10px; z-index: 5;',
-        class: 'minusx_highlight_button'
-      },
-      children: [{
-        tag: 'button',
-        attributes: {
-          style: 'position: absolute; opacity: 1; font-weight: bold; padding: 5px 10px; border-radius: 5px; cursor: pointer; border-radius: 5px; width: 100px;',
-          id: 'explain-snippet'
-        },
-        children: ['🔎 Explain']
-      }]
-    }
-
-    const modifyButtonJSON = {
-      tag: 'div',
-      attributes: {
-        style: 'position: absolute; bottom: -10px; z-index: 5;',
-        class: 'minusx_highlight_button'
-      },
-      children: [{
-        tag: 'button',
-        attributes: {
-          style: 'position: absolute; opacity: 1; font-weight: bold; padding: 5px 10px; border-radius: 5px; cursor: pointer; border-radius: 5px; width: 100px; left: 105px;',
-          id: 'modify-snippet'
-        },
-        children: ['🪄 Modify']
-      }]
-    }
-
-    //   await RPCs.addNativeElements({
-    //     type: 'CSS',
-    //     selector: '.cm-selectionBackground:last-of-type',
-    //   }, explainButtonJSON);
-    //   await RPCs.addNativeElements({
-    //     type: 'CSS',
-    //     selector: '.ace_selection:last-of-type',
-    //   }, explainButtonJSON);
-
-    //   await RPCs.addNativeElements({
-    //     type: 'CSS',
-    //     selector: '.cm-selectionBackground:last-of-type',
-    //   }, modifyButtonJSON);
-    //   await RPCs.addNativeElements({
-    //     type: 'CSS',
-    //     selector: '.ace_selection:last-of-type',
-    //   }, modifyButtonJSON);
-
-      let _currentlySelectedText = '';
-      await subscribe({
-        editor: {
-        selector: {
-          type: "CSS",
-          selector: ".minusx_highlight_button"
-        },
-        attrs: ["text"],
-      },
-      }, ({elements, url}) => {
-        highlightTasks(async (taskStatus) => {
-          const selectedText = await RPCs.getSelectedTextOnEditor() as string;
-          if (selectedText && !isEmpty(selectedText)) {
-            _currentlySelectedText = selectedText;
-          }
-        })
-      })
-
-
-      addNativeEventListener({
-        type: "CSS",
-        selector: 'button#explain-snippet'
-      }, async (event) => {
-        const selectedText = _currentlySelectedText.trim();
-        RPCs.createNewThreadIfNeeded();
-        RPCs.toggleMinusXRoot('closed', false)
-        RPCs.addUserMessage({
-          content: {
-            type: "DEFAULT",
-            text: `explain the highlighted SQL snippet: 
-\`\`\`
-${selectedText}
-\`\`\`
-`, images: []}});
-      }, ['mousedown'])
-      
-      addNativeEventListener({
-        type: "CSS",
-        selector: 'button#modify-snippet'
-      }, async (event) => {
-          const selectedText = _currentlySelectedText.trim();
-          RPCs.createNewThreadIfNeeded();
-          RPCs.toggleMinusXRoot('closed', false)
-          dispatch(setInstructions(`Modify only this snippet of the SQL query as instructed. You have to incorporate the modified snippet into the original (current) query and return the full query. DO NOT change the rest of the query: 
-\`\`\`
-${selectedText}
-\`\`\`
----
-Here's what I need modified:
-
-`));
-      }, ['mousedown'])
-    }
-    
-    // Listen to clicks on Error Message
     const nonceElement = await RPCs.queryDOMSingle({
       selector: {
         type: 'CSS',
@@ -783,97 +569,8 @@ Here's what I need modified:
         class: 'minusx-metabase-styles',
         nonce: nonceValue,
       },
-      children: [getBaseStyles() + (enableHighlightHelpers ? getHighlightStyles() : '')]
+      children: [getBaseStyles()]
     });
-    const errorMessageSelector = querySelectorMap['error_message_head']
-    const isEmbedded = getParsedIframeInfo().isEmbedded as unknown === 'true'
-    const uniqueID = await RPCs.addNativeElements(errorMessageSelector, {
-      tag: 'button',
-      attributes: {
-        class: 'Button Button--primary minusx_style_error_button',
-      },
-      children: [(isEmbedded ? '✨ Fix with AI' : '✨ Fix with MinusX')]
-    })
-    addNativeEventListener({
-      type: "CSS",
-      selector: `#${uniqueID}`,
-    }, (event) => {
-      RPCs.createNewThreadIfNeeded();
-      RPCs.toggleMinusXRoot('closed', false)
-      RPCs.addUserMessage({
-        content: {
-          type: "DEFAULT",
-          text: "Fix the error",
-          images: []
-        },
-      });
-    })
-
-    const explainSQLBtnCls = 'minusx-explain-sql-btn'
-
-    const sqlExplainState = {
-      display: false
-    }
-
-    await subscribe({
-      editor: {
-      selector: {
-        type: "CSS",
-        selector: ".ace_text-layer"
-      },
-      attrs: ["text"],
-    },
-    }, ({elements, url}) => {
-      // @ts-ignore
-      const elementText = get(elements, 'editor.0.attrs.text', '').trim();
-      const shouldDisplay = elementText.length > 100
-      explainSQLTasks(async (taskStatus) => {
-        if (shouldDisplay && !sqlExplainState['display']) {
-          await addExplainSQL() 
-          await RPCs.uHighlight({
-            type: "CSS",
-            selector: `.${explainSQLBtnCls}`,
-          }, 0, {
-            display: 'inline-block',
-          })
-          sqlExplainState['display'] = true
-        } else if (!shouldDisplay && sqlExplainState['display']) {
-          await RPCs.uHighlight({
-            type: "CSS",
-            selector: `.${explainSQLBtnCls}`,
-          }, 0, {
-            display: 'none',
-          })
-          sqlExplainState['display'] = false
-        }
-      }) 
-    })
-
-    const addExplainSQL = memoize(async () => {
-      const sqlSelector = querySelectorMap['native_query_top_bar']
-      const uniqueIDSQL = await RPCs.addNativeElements(sqlSelector, {
-        tag: 'button',
-        attributes: {
-          class: `Button Button--primary ${explainSQLBtnCls} minusx_style_explain_sql_button`,
-        },
-        children: ['🔍 Explain SQL with MinusX']
-      })
-      addNativeEventListener({
-        type: "CSS",
-        selector: `#${uniqueIDSQL}`,
-      }, (event) => {
-        RPCs.createNewThreadIfNeeded();
-        RPCs.toggleMinusXRoot('closed', false)
-        RPCs.addUserMessage({
-          content: {
-            type: "DEFAULT",
-            text: "Explain the current SQL query",
-            images: []
-          },
-        });
-      }, ['mouseup']) 
-    })
-
     const loginBoxSelector = querySelectorMap['login_box']
     const origin = getParsedIframeInfo().origin
     if (origin.includes('metabase.minusx.ai')) {

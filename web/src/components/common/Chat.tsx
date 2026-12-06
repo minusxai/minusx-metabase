@@ -6,7 +6,7 @@ import { BiSolidCheckCircle, BiSolidErrorCircle, BiHourglass } from 'react-icons
 import { dispatch } from '../../state/dispatch'
 import { ChatMessage, addReaction, removeReaction, deleteUserMessage, ActionChatMessage } from '../../state/chat/reducer'
 import { addSavedQuestion, updateIsDevToolsOpen, updateDevToolsTabName } from '../../state/settings/reducer'
-import _, { cloneDeep, isEmpty } from 'lodash'
+import _, { cloneDeep } from 'lodash'
 import { useSelector } from 'react-redux';
 import { RootState } from '../../state/store';
 import { ChatContent } from './ChatContent';
@@ -16,7 +16,6 @@ import { Markdown } from './Markdown';
 import { Tasks } from './Tasks'
 import { TasksLite, TasksLite2 } from './TasksLite'
 import { getParsedIframeInfo } from '../../helpers/origin'
-import { DemoHelperMessage, DemoSuggestions } from './DemoComponents';
 import { configs } from '../../constants'
 import { setMinusxMode } from '../../app/rpc'
 import { CodeBlock } from './CodeBlock';
@@ -343,7 +342,6 @@ export const ChatSection = () => {
   const activeThread = useSelector((state: RootState) => state.chat.threads[thread])
   const messages = activeThread.messages
   const tasks = activeThread.tasks
-  const url = useAppStore((state) => state.toolContext)?.url || ''
 
   // Scroll to bottom function
   const scrollToBottom = () => {
@@ -405,8 +403,7 @@ export const ChatSection = () => {
     }
     return returnValue
   })
-  const Chats = isEmpty(messagesWithStatus) ?
-    <DemoHelperMessage url={url}/>:
+  const Chats =
     messagesWithStatus.map((message, key) => (
       <Chat key={key} {...message}/>
     ))
@@ -445,7 +442,6 @@ export const ChatSection = () => {
       />
     )}
 
-    <DemoSuggestions url={url}/>
   </VStack>
   )
 }

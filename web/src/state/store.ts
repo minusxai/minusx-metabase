@@ -1,5 +1,5 @@
 import { Action, combineReducers, configureStore, createListenerMiddleware } from '@reduxjs/toolkit'
-import chat, { initialUserConfirmationState, initialClarificationState, initialTasks, getID } from './chat/reducer'
+import chat, { addUserMessage, finishArchivedTurns, initialUserConfirmationState, initialClarificationState, initialTasks, getID } from './chat/reducer'
 import auth, { login } from './auth/reducer'
 import thumbnails from './thumbnails/reducer'
 import settings, { DEFAULT_TABLES, DEFAULT_MINUSXMD } from './settings/reducer'
@@ -8,7 +8,6 @@ import { availableStorage, createSessionPersistence } from './sessionPersistence
 import { persistReducer, createMigrate } from 'redux-persist'
 import logger from 'redux-logger'
 import { configs } from '../constants'
-import { plannerListener } from '../planner/planner'
 import billing from './billing/reducer'
 import semanticLayer from './semantic-layer/reducer'
 import cache from './cache/reducer'
@@ -35,10 +34,13 @@ const combineReducerInput = {
 
 const combinedReducer = combineReducers(combineReducerInput);
 
-const rootReducer = (state: any, action: any) => {
+const rootReducer = (state: any, action: any): ReturnType<typeof combinedReducer> => {
   let updatedState = state;
 
   switch (action.type) {
+    case addUserMessage.type:
+      // Previously installed host controls may still try to start a retired turn.
+      return state
     case login.type:
       if (state?.auth?.is_authenticated && state.auth.profile_id !== action.payload.profile_id) {
         // Give a direct account switch the same clean start as logging out and signing in.
@@ -62,17 +64,18 @@ const rootReducer = (state: any, action: any) => {
       }
       updatedState = {
         ...state,
-        chat: {
+        chat: finishArchivedTurns({
           ...state.chat,
           threads: [...state.chat.threads, newThread],
           activeThread: state.chat.threads.length
-        }
+        })
       };
       break;
     
       case 'upload_state':
         updatedState = {
-          ...action.payload
+          ...action.payload,
+          ...(action.payload.chat && { chat: finishArchivedTurns(action.payload.chat) })
         }
         break;
   }
@@ -628,6 +631,10 @@ const migrations = {
     let newState = {...state}
     newState.settings.enableMbEditTools = false
     return newState
+  },
+  72: (state: RootState) => {
+    if (!state.chat?.threads) return state
+    return { ...state, chat: finishArchivedTurns(state.chat) }
   }
 }
 
@@ -639,7 +646,7 @@ window.addEventListener('storage', () => persistence.isCurrent())
 window.addEventListener('pageshow', () => persistence.isCurrent())
 const persistConfig = {
   key: 'root',
-  version: 71,
+  version: 72,
   storage: persistence.storage,
   blacklist: BLACKLIST,
   // @ts-ignore
@@ -658,7 +665,6 @@ export const store = configureStore({
     const defaults = getDefaultMiddleware()
     const withPlannerAndCatalogListener = defaults
       .prepend(eventListener.middleware)
-      .prepend(plannerListener.middleware)
       .concat(userStateApi.middleware)
       .concat(atlasApi.middleware)
       .prepend(persistence.middleware)
