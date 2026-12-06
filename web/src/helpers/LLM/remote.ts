@@ -306,7 +306,7 @@ export async function planActionsRemoteV2({
   }
 
   // Add metadata hashes for analyst mode (when both drMode and analystMode are enabled)
-  if (state.settings.drMode && state.settings.analystMode) {
+  if (!completed_tool_calls.length && state.settings.drMode && state.settings.analystMode) {
     try {
       const dbId = getApp().useStore().getState().toolContext?.dbId || undefined
       const parsedInfo = getParsedIframeInfo()
@@ -335,6 +335,10 @@ export async function planActionsRemoteV2({
   if (state.settings.enableMbEditTools) {
     payload.enable_mb_edit_tools = true
     console.log('[minusx] Added enable_mb_edit_tools to v2 request')
+  }
+
+  if (getState().auth.profile_id !== state.auth.profile_id || !getState().auth.is_authenticated) {
+    throw new Error('The signed-in account changed. Start the request again.')
   }
 
   // Make API call

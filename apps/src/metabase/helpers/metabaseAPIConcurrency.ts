@@ -5,11 +5,9 @@
  * to prevent overwhelming the Metabase instance with too many simultaneous requests.
  */
 
-import { memoize, RPCs, processMetadata } from 'web';
+import { RPCs, processMetadata } from 'web';
 import {
   type APIConfig,
-  DEFAULT_CACHE_TTL,
-  DEFAULT_CACHE_REWARM,
   DEFAULT_MAX_CONCURRENCY,
   DEFAULT_CONCURRENCY_DELAY
 } from './metabaseAPITypes';
@@ -65,7 +63,7 @@ class EnhancedConcurrencyManager {
 
   private async executeTask<T>(queuedTask: QueuedTask<T>): Promise<void> {
     const { task, resolve, reject } = queuedTask;
-    
+
     try {
       if (this.minDelay > 0) {
         const timeSinceLastExecution = Date.now() - this.lastExecution;
@@ -125,8 +123,6 @@ export function createAPI<T extends Record<string, any>, >(
 ) {
   // Apply defaults
   const finalConfig: Required<APIConfig> = {
-    cache_ttl: config.cache_ttl ?? DEFAULT_CACHE_TTL,
-    cache_rewarm_ttl: config.cache_rewarm_ttl ?? DEFAULT_CACHE_REWARM,
     max_concurrency: config.max_concurrency ?? DEFAULT_MAX_CONCURRENCY,
     concurrency_delay: config.concurrency_delay ?? DEFAULT_CONCURRENCY_DELAY,
     metadataProcessor: config.metadataProcessor ?? (response => []),
@@ -149,7 +145,7 @@ export function createAPI<T extends Record<string, any>, >(
   function validateParams(params: T): void {
     const templateParams = template.match(/\{\{(\w+)\}\}/g) || [];
     const requiredKeys = templateParams.map(param => param.slice(2, -2));
-    
+
     for (const key of requiredKeys) {
       if (!(key in params) || params[key] == null) {
         throw new Error(`Missing required parameter: ${key} for API: ${template}`);
@@ -157,53 +153,44 @@ export function createAPI<T extends Record<string, any>, >(
     }
   }
 
-  // Create memoized function with concurrency control
-  const memoizedFetch = memoize(
-    async (params: T): Promise<any> => {
-      validateParams(params);
-      const manager = getConcurrencyManager(template, finalConfig);
-      
-      return manager.execute(async () => {
-        const { url: actualUrl, usedKeys } = substituteTemplate(params);
-        
-        // Separate body params from URL params
-        const bodyParams: Record<string, any> = {};
-        
-        for (const [key, value] of Object.entries(params)) {
-          if (!usedKeys.has(key)) {
-            bodyParams[key] = value;
-          }
-        }
-        
-        // Only include body if there are unused params and it's a method that supports body
-        const hasBodyParams = Object.keys(bodyParams).length > 0;
-        const supportsBody = ['POST', 'PUT', 'PATCH'].includes(method);
+  async function fetchCurrent(params: T): Promise<any> {
+    validateParams(params);
+    const manager = getConcurrencyManager(template, finalConfig);
 
-        return await RPCs.fetchData(
-          actualUrl,
-          method,
-          hasBodyParams && supportsBody ? bodyParams : undefined,
-          finalConfig.dataFilter  // Pass filter to extension for smart sorting/limiting
-        );
-      });
-    },
-    finalConfig.cache_ttl,
-    finalConfig.cache_rewarm_ttl,
-    template,  // Use template as cache key base to avoid anonymous function collisions
-    finalConfig.metadataProcessor ? (response: any) => {
-      // Process metadata for fresh (non-cached) responses
-      try {
-        const metadataItems = finalConfig.metadataProcessor!(response);
-        if (metadataItems && metadataItems.length > 0) {
-          processMetadata(metadataItems).catch(error => {
-            console.warn(`Metadata processing failed for ${template}:`, error);
-          });
+    const response = await manager.execute(async () => {
+      const { url: actualUrl, usedKeys } = substituteTemplate(params);
+
+      // Separate body params from URL params
+      const bodyParams: Record<string, any> = {};
+
+      for (const [key, value] of Object.entries(params)) {
+        if (!usedKeys.has(key)) {
+          bodyParams[key] = value;
         }
-      } catch (error) {
-        console.warn(`Metadata processor failed for ${template}:`, error);
       }
-    } : undefined
-  );
 
-  return memoizedFetch;
+      // Only include body if there are unused params and it's a method that supports body
+      const hasBodyParams = Object.keys(bodyParams).length > 0;
+      const supportsBody = ['POST', 'PUT', 'PATCH'].includes(method);
+
+      return await RPCs.fetchData(
+        actualUrl,
+        method,
+        hasBodyParams && supportsBody ? bodyParams : undefined,
+        finalConfig.dataFilter  // Pass filter to extension for smart sorting/limiting
+      );
+    });
+    try {
+      const items = finalConfig.metadataProcessor(response);
+      if (items?.length) {
+        processMetadata(items).catch(() => console.warn('Metadata upload failed'));
+      }
+    } catch {
+      console.warn('Metadata processing failed');
+    }
+    return response;
+  }
+
+  // The host authorizes each operation using its current BI session.
+  return Object.assign(fetchCurrent, { refresh: fetchCurrent });
 }

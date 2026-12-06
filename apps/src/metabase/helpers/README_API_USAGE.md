@@ -1,6 +1,6 @@
 # Metabase API Usage Examples
 
-This file demonstrates how to use the elegant, simplified Metabase API system with automatic caching, concurrency control, and rate limiting.
+This file demonstrates how to use the Metabase client with concurrency control and rate limiting.
 
 ## Basic Usage (High-Level Functions)
 
@@ -47,7 +47,7 @@ import {
   fetchSessionProperties
 } from './metabaseAPI';
 
-// Direct API calls - automatically cached and rate-limited
+// Direct API calls - authorized by the current session and rate-limited
 const databases = await fetchDatabaseList({});
 const dbInfo = await fetchDatabaseInfo({ db_id: 123 });
 const tableMetadata = await fetchTableMetadata({ table_id: 456 });
@@ -67,8 +67,6 @@ const fetchCustomEndpoint = createAPI<{ id: number }>(
   '/api/custom/{{id}}',
   'GET',
   {
-    cache_ttl: 600,        // 10 minutes
-    cache_rewarm_ttl: 300, // 5 minutes  
     max_concurrency: 5,    // Max 5 concurrent requests
     concurrency_delay: 100 // 100ms delay between requests
   }
@@ -86,24 +84,13 @@ const result = await fetchCustomEndpoint({ id: 123 });
 - Table metadata: Max 8 concurrent, 100ms delay
 - Database operations: Max 10 concurrent, 50ms delay
 
-### Intelligent Caching
-- Field unique values: 1 hour cache (expensive operations)
-- Table metadata: 30 minutes cache
-- Database info: 20 minutes cache
-- Search results: 5 minutes cache
-
-### Background Refresh
-- Uses stale-while-revalidate pattern
-- Returns cached data while refreshing in background
-- Prevents duplicate concurrent requests
-- Persists across browser sessions (IndexedDB)
+Each request fetches data using the active host session.
 
 ## Error Handling
 
 The API client automatically handles:
 - Parameter validation (compile-time and runtime)
 - Request queuing during high load
-- Failed request retries (via web/cache)
 - Graceful degradation on API errors
 
 ```typescript
