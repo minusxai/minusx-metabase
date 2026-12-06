@@ -9,7 +9,7 @@ import { updateManualContextSelection } from '../../state/settings/reducer';
 import { isEmpty } from "lodash";
 import { MetabaseContext } from 'apps/types';
 import { getApp } from '../../helpers/app';
-import { fetchModelInfo, getDatabaseTablesAndModelsWithoutFields } from "apps";
+import { getDatabaseTablesAndModelsWithoutFields } from "apps";
 import { processAllMetadata } from "../../helpers/metadataProcessor";
 
 
@@ -45,10 +45,6 @@ export const Context: React.FC = () => {
               loading: false
             }
           }))
-          // invalidate cache for model info as well
-          const modelIds = updatedDbInfo.models.map((model) => model.modelId)
-          const allPromises = modelIds.map((modelId) => fetchModelInfo.invalidate({model_id: modelId}))
-          await Promise.all(allPromises)
         } catch (error) {
         }
       }

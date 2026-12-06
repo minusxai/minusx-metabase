@@ -18,7 +18,7 @@ import { getApp } from '../../helpers/app';
 import { useGetUserStateQuery } from '../../app/api/userStateApi'
 import { BiBookBookmark } from 'react-icons/bi'
 import { getParsedIframeInfo } from '../../helpers/origin'
-import { fetchModelInfo, getDatabaseTablesAndModelsWithoutFields } from "apps";
+import { getDatabaseTablesAndModelsWithoutFields } from "apps";
 import { processAllMetadata } from "../../helpers/metadataProcessor";
 import { MetabaseContext } from 'apps/types';
 import { isEmpty } from "lodash";
@@ -113,10 +113,6 @@ const SettingsPage = () => {
           loading: false
         }
       }))
-      // invalidate cache for model info as well
-      const modelIds = updatedDbInfo.models.map((model) => model.modelId)
-      const allPromises = modelIds.map((modelId) => fetchModelInfo.invalidate({model_id: modelId}))
-      await Promise.all(allPromises)
     } catch (error) {
     }
   }

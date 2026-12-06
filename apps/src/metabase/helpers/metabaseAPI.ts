@@ -152,7 +152,6 @@ export const fetchFieldUniqueValues = createAPI<{ field_id: number | string }>(
   '/api/field/{{field_id}}/values',
   'GET',
   {
-    cache_rewarm_ttl: 2 * 24 * 60 * 60, // 2 days rewarm as requested
     max_concurrency: 1,                  // Very conservative
     concurrency_delay: 30000               // 30 second delay between requests
   }
@@ -240,8 +239,7 @@ export const saveCard = createAPI<{
   description?: string | null;
 }>(
   '/api/card',
-  'POST',
-  { cache_ttl: 0 }
+  'POST'
 );
 
 export const updateCard = createAPI<{
@@ -254,15 +252,13 @@ export const updateCard = createAPI<{
   description?: string | null;
 }>(
   '/api/card/{{card_id}}',
-  'PUT',
-  { cache_ttl: 0 }
+  'PUT'
 );
 
 // Dashboard Read Operations
 export const getDashboard = createAPI<{ dashboard_id: number }>(
   '/api/dashboard/{{dashboard_id}}',
-  'GET',
-  { cache_ttl: 0 }
+  'GET'
 );
 
 // Dashboard Save Operations
@@ -273,8 +269,7 @@ export const saveDashboard = createAPI<{
   parameters?: any[];
 }>(
   '/api/dashboard',
-  'POST',
-  { cache_ttl: 0 }
+  'POST'
 );
 
 export const updateDashboard = createAPI<{
@@ -285,8 +280,7 @@ export const updateDashboard = createAPI<{
   parameters?: any[];
 }>(
   '/api/dashboard/{{dashboard_id}}',
-  'PUT',
-  { cache_ttl: 0 }
+  'PUT'
 );
 
 // Dashboard Card Operations
@@ -299,8 +293,7 @@ export const addCardToDashboard = createAPI<{
   row?: number;
 }>(
   '/api/dashboard/{{dashboard_id}}/cards',
-  'POST',
-  { cache_ttl: 0 }
+  'POST'
 );
 
 export const updateDashboardCards = createAPI<{
@@ -316,8 +309,7 @@ export const updateDashboardCards = createAPI<{
   }>;
 }>(
   '/api/dashboard/{{dashboard_id}}/cards',
-  'PUT',
-  { cache_ttl: 0 }
+  'PUT'
 );
 
 // Runs a single dashboard card's query and returns its dataset result. Used to
@@ -329,6 +321,5 @@ export const runDashcardQuery = createAPI<{
   parameters?: any[];
 }>(
   '/api/dashboard/{{dashboard_id}}/dashcard/{{dashcard_id}}/card/{{card_id}}/query',
-  'POST',
-  { cache_ttl: 0 }
+  'POST'
 );
