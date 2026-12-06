@@ -1,4 +1,4 @@
-import { addNativeEventListener, RPCs, configs, renderString, getParsedIframeInfo, unsubscribe, captureEvent, GLOBAL_EVENTS, processAllMetadata } from "web";
+import { addNativeEventListener, RPCs, configs, renderString, getParsedIframeInfo, unsubscribe, captureEvent, GLOBAL_EVENTS } from "web";
 import { DefaultAppState } from "../base/appState";
 import { MetabaseController } from "./appController";
 import { DB_INFO_DEFAULT, metabaseInternalState } from "./defaultState";
@@ -7,7 +7,7 @@ import { cloneDeep, get, isEmpty, memoize, times } from "lodash";
 import type { DOMQueryMapResponse, HTMLJSONNode } from "extension/types";
 import { subscribe, setInstructions, dispatch } from "web";
 import { getRelevantTablesForSelectedDb } from "./helpers/getDatabaseSchema";
-import { getDatabaseTablesAndModelsWithoutFields, getDatabaseInfo, getDatabaseTablesModelsCardsWithoutFields } from "./helpers/metabaseAPIHelpers";
+import { getDatabaseTablesAndModelsWithoutFields, getDatabaseTablesModelsCardsWithoutFields } from "./helpers/metabaseAPIHelpers";
 import { querySelectorMap } from "./helpers/querySelectorMap";
 import { getQLType, getSelectedDbId } from "./helpers/metabaseStateAPI";
 import { abortable, createRunner, handlePromise } from "../common/utils";
@@ -626,7 +626,7 @@ export class MetabaseState extends DefaultAppState<MetabaseAppState> {
           dbId,
         }
       }))
-      await this.loadDatabaseData(dbId, oldDbId)
+      await this.loadDatabaseData(dbId)
     }
   }
 
@@ -960,7 +960,7 @@ Here's what I need modified:
     return await this.triggerMetabaseStateUpdate(url, elements);
   }
 
-  private async loadDatabaseData(dbId: number, oldDbId?: number) {
+  private async loadDatabaseData(dbId: number) {
     const state = this.useStore();
     runStoreTasks(async (taskStatus) => {
       state.getState().update((oldState) => ({
@@ -984,18 +984,11 @@ Here's what I need modified:
           loading: false
         }
       }))
-      // Perf caching
-      if (!isCancelled() && dbId !== oldDbId) {
-        console.log('Running perf caching')
-        processAllMetadata(false, dbId)
-        getDatabaseInfo(dbId)
-      }
     })
   }
 
   public async manuallySelectDb(dbId: number) {
     const state = this.useStore();
-    const currentDbId = state.getState().toolContext.dbId;
 
     state.getState().update((oldState) => ({
       ...oldState,
@@ -1005,7 +998,7 @@ Here's what I need modified:
       }
     }));
 
-    await this.loadDatabaseData(dbId, currentDbId);
+    await this.loadDatabaseData(dbId);
   }
 
   /**

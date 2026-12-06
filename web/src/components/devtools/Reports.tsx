@@ -62,7 +62,7 @@ import {
 } from 'react-icons/bi';
 import { BsFillQuestionCircleFill } from 'react-icons/bs';
 import { useSelector } from 'react-redux';
-import { RootState } from '../../state/store';
+import { RootState, store, isCurrentSidebarSession } from '../../state/store';
 import { JobOutputModal } from './JobOutputModal';
 import {
   useExecuteJobMutation,
@@ -325,6 +325,7 @@ export const Reports: React.FC = () => {
     }
 
     try {
+      if (!isCurrentSidebarSession() || !session_jwt || session_jwt !== store.getState().auth.session_jwt) return;
       // Call the backend API to update the asset
       const headers: Record<string, string> = {
         'Content-Type': 'application/json'

@@ -4,7 +4,6 @@ import { Select, CreatableSelect } from "chakra-react-select";
 import { login } from '../../state/auth/reducer'
 import { dispatch, logoutState, resetState } from '../../state/dispatch'
 import {auth, auth as authModule} from '../../app/api'
-import { useSelector } from 'react-redux';
 import logo from '../../assets/img/logo.svg'
 import { BsLightbulbFill, BsArrowRight } from "react-icons/bs";
 import { getPlatformShortcut } from '../../helpers/platformCustomization'
@@ -15,7 +14,8 @@ import { getParsedIframeInfo } from '../../helpers/origin';
 import { toast } from '../../app/toast';
 import { get } from 'lodash';
 import { getMXToken, setMinusxMode } from '../../app/rpc';
-import { RootState } from '../../state/store';
+import { store } from '../../state/store';
+import { createSignInAttempt } from '../../app/api/signInAttempt';
 import { getApp } from '../../helpers/app';
 import { Markdown } from './Markdown';
 import { setCurrentEmail } from '../../state/settings/reducer';
@@ -168,15 +168,16 @@ shuffle(defaultDiscoverySources)
 
 const Auth = () => {
  
-  const session_jwt = useSelector((state: RootState) => state.auth.session_jwt)
+  const [attempt] = useState(() => createSignInAttempt(() => store.getState().auth))
+  React.useLayoutEffect(() => attempt.cancel, [attempt])
   const discoveryRef = useRef(null)
   const [email, setEmail] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
-  const [authJWT, setAuthJWT] = useState("");
+  const [challenge, setChallenge] = useState<{ token: string; owner: ReturnType<typeof store.getState>['auth'] }>();
   const [isFirstTimeUser, setIsFirstTimeUser] = useState(false);
   const [otp, setOTP] = useState("");
   const [discoverySource, setDiscoverySource] = useState("");
-  const isOTPMode = authJWT ? true : false
+  const isOTPMode = Boolean(challenge)
   // const helperMessage = useAppStore((state) => state.helperMessage)?.split('---')[1] || "Welcome to MinusX! You can ask us anything related to your data, and our agents will take care of the rest!"
   const helperMessage = `Login to start talking to your dashboards, writing complex queries in minutes, and asking deeper questions about your business.
 
@@ -191,6 +192,7 @@ const Auth = () => {
     }
   }, [])
   const handleVerifyOtp = () => {
+    if (!challenge || challenge.owner !== store.getState().auth) return
     if (!otp) {
       return toast({
         title: 'Invalid code',
@@ -218,7 +220,9 @@ const Auth = () => {
       captureEvent(GLOBAL_EVENTS.user_discovery_source, { email, discoverySource })
     }
     captureEvent(GLOBAL_EVENTS.otp_attempted, { email })
-    authModule.login(authJWT, otp, session_jwt, isFirstTimeUser ? discoverySource : undefined).then(({ session_jwt, profile_id, email, is_new_user }) => {
+    const request = attempt.begin()
+    authModule.login(challenge.token, otp, challenge.owner.session_jwt, isFirstTimeUser ? discoverySource : undefined, request.signal).then(({ session_jwt, profile_id, email, is_new_user }) => {
+      if (!request.isCurrent()) return
       dispatch(login({
           session_jwt,
           profile_id,
@@ -231,55 +235,54 @@ const Auth = () => {
         captureEvent(GLOBAL_EVENTS.user_login, { email, profile_id })
       }
       captureEvent(GLOBAL_EVENTS.otp_success, { email, is_new_user })
-    }).catch((error) => {
+    }).catch(() => {
+      if (!request.isCurrent()) return
+      toast({ title: 'Invalid Code', description: 'Please try again', status: 'error', duration: 5000, isClosable: true, position: 'bottom-right' })
       captureEvent(GLOBAL_EVENTS.otp_failed, { email })
     })
   }
   const otpInputRef = useRef<HTMLInputElement>(null);
 
-  const handleSignin = () => {
-    // capture email_entered event
-    let processingCanceled = false
+  const handleSignin = async () => {
+    if (isProcessing || isOTPMode || !isValidEmail(email)) return
+    const request = attempt.begin()
+    const owner = store.getState().auth
     setIsProcessing(true)
     captureEvent(GLOBAL_EVENTS.email_entered, { email })
-    // Adding this because I don't want to host users hostage
-    const clearProcessing = setTimeout(() => {
-      toast({
-        title: 'Email sending failed',
-        description: "Please try again",
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-        position: 'bottom-right',
-      })
-      processingCanceled = true
+    const timeout = setTimeout(() => {
+      if (!request.isCurrent()) return
+      attempt.cancel()
       setIsProcessing(false)
+      toast({ title: 'Email sending failed', description: 'Please try again', status: 'error', duration: 5000, isClosable: true, position: 'bottom-right' })
     }, 5000)
-    authModule.verifyEmail(email).then(({auth_jwt, first}) => {
-      captureEvent(GLOBAL_EVENTS.otp_received, { email })
-      if (processingCanceled) {
-        return
-      }
-      setAuthJWT(auth_jwt)
+    try {
+      const { auth_jwt, first } = await authModule.verifyEmail(email, request.signal)
+      if (!request.isCurrent()) return
+      setChallenge({ token: auth_jwt, owner })
       setIsFirstTimeUser(first)
-    }).catch((error) => {
+      captureEvent(GLOBAL_EVENTS.otp_received, { email })
+    } catch {
+      if (!request.isCurrent()) return
+      toast({ title: 'Error verifying email', description: 'Please try again', status: 'error', duration: 5000, isClosable: true, position: 'bottom-right' })
       captureEvent(GLOBAL_EVENTS.otp_sending_failed, { email })
-      setIsProcessing(false)
-      clearTimeout(clearProcessing)
-    }).then(() => {
-      setIsProcessing(false)
-      clearTimeout(clearProcessing)
-      setTimeout(() => {
-        otpInputRef.current?.focus();
-      }, 0);
-    })
-  };
+    } finally {
+      clearTimeout(timeout)
+      if (request.isCurrent()) setIsProcessing(false)
+    }
+  }
+
+  useEffect(() => { if (challenge) otpInputRef.current?.focus() }, [challenge])
 
   const resetLogin = () => {
+    attempt.cancel()
     captureEvent(GLOBAL_EVENTS.email_reset, { email })
-    setAuthJWT("")
+    setChallenge(undefined)
+    setOTP("")
+    setDiscoverySource("")
+    setIsFirstTimeUser(false)
+    setIsProcessing(false)
   }
-  
+
   function isValidEmail(email: string): boolean {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailRegex.test(email);
@@ -345,7 +348,7 @@ const Auth = () => {
           aria-label="Enter work email ID"
           value={email}
           disabled={isEmbedded ? true : isOTPMode ? true : false}
-          onChange={(e) => setEmail(e.target.value.toLowerCase())}
+          onChange={(e) => { attempt.cancel(); setIsProcessing(false); setEmail(e.target.value.toLowerCase()) }}
           // just trigger the handleSignin function when enter is pressed in this input as well
           onKeyUp={(e) => {
             if (e.key === 'Enter') {
@@ -365,7 +368,7 @@ const Auth = () => {
               placeholder="Enter Code"
               aria-label="Enter Code"
               value={otp}
-              onChange={(e) => setOTP(e.target.value)}
+              onChange={(e) => { attempt.cancel(); setOTP(e.target.value) }}
               ref={otpInputRef}
               // trigger the handleVerifyOtp function when enter is pressed in this input
               onKeyUp={(e) => {
@@ -383,7 +386,7 @@ const Auth = () => {
               ref={discoveryRef}
               tagColorScheme="purple"
               placeholder="How did you find us?"
-              onChange={(option) => setDiscoverySource(get(option, 'value', ''))}
+              onChange={(option) => { attempt.cancel(); setDiscoverySource(get(option, 'value', '')) }}
               options={defaultDiscoverySources}
             />
             </> : null

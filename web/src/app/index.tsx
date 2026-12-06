@@ -5,7 +5,7 @@ import { PersistGate } from 'redux-persist/integration/react';
 import ChakraContext from '../components/common/ChakraContext';
 import App from '../components/common/App';
 import { persistStore } from 'redux-persist';
-import { RootState, store } from '../state/store';
+import { RootState, store, isCurrentSidebarSession } from '../state/store';
 import { setAppRecording, setIframeInfo, updateIsAppOpen } from '../state/settings/reducer';
 import { dispatch } from '../state/dispatch';
 import { setEmbedConfigs } from '../state/configs/reducer';
@@ -170,7 +170,7 @@ const useInitArgs = (cb: Function, args: any[]) => {
     }
 }
 
-attachSessionAuth(axios, configs.SERVER_BASE_URL, () => store.getState().auth.session_jwt);
+attachSessionAuth(axios, configs.SERVER_BASE_URL, () => store.getState().auth.session_jwt, isCurrentSidebarSession);
 const persistor = persistStore(store);
 
 interface GlobalData extends IframeInfoWeb {

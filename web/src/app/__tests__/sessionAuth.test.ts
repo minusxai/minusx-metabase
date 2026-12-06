@@ -14,7 +14,8 @@ it('limits each request to the current session and the configured API origin', a
     }),
   });
   let session: string | undefined = 'first-user';
-  attachSessionAuth(client, api, () => session);
+  let current = true;
+  attachSessionAuth(client, api, () => session, () => current);
   const first = client.post(api + '/planner');
   session = 'second-user';
   expect((await first).data).toBe('Bearer first-user');
@@ -26,5 +27,7 @@ it('limits each request to the current session and the configured API origin', a
   expect((await client.get('/profile', { baseURL: api })).data).toBeNull();
   session = 'second-user';
   expect((await client.get('/profile', { baseURL: api })).data).toBe('Bearer second-user');
+  current = false;
+  await expect(client.post('/profile', { synthetic: true }, {baseURL: api})).rejects.toMatchObject({code: 'ERR_CANCELED'});
   expect(client.defaults.headers.common.Authorization).toBeUndefined();
 });

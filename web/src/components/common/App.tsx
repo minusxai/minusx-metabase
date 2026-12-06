@@ -590,7 +590,7 @@ const AppBody = forwardRef((_props, ref) => {
   }, [isAppOpen, notifyUserStatus, auth.is_authenticated])
 
   if (!auth.is_authenticated) {
-    return <Auth />
+    return <Auth key={auth.session_jwt} />
   }
 
   if (appMode === 'selection') {

@@ -22,42 +22,15 @@ export default {
     }
   },
 
-  async login(auth_jwt: string, otp: string, session_jwt: string, discoverySource?: string ) {
-    try {
-      const requestBody: any = { auth_jwt, otp, session_jwt };
-      if (discoverySource) {
-        requestBody.discoverySource = discoverySource;
-      }
-      const response = await axios.post(`${API_BASE_URL}/login`, requestBody, authRequest);
-      return response.data;
-    } catch (error) {
-      toast({
-        title: 'Invalid Code',
-        description: "Please try again",
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-        position: 'bottom-right',
-      })
-      throw new Error('Request failed during login');
-    }
+  async login(auth_jwt: string, otp: string, session_jwt?: string, discoverySource?: string, signal?: AbortSignal) {
+    const requestBody = { auth_jwt, otp, session_jwt, discoverySource };
+    const response = await axios.post(`${API_BASE_URL}/login`, requestBody, { ...authRequest, signal });
+    return response.data;
   },
 
-  async verifyEmail(email: string) {
-    try {
-      const response = await axios.post(`${API_BASE_URL}/verify_email`, { email: email.toLowerCase() }, authRequest);
-      return response.data;
-    } catch (error) {
-      toast({
-        title: 'Error verifying email',
-        description: "Please try again",
-        status: 'error',
-        duration: 5000,
-        isClosable: true,
-        position: 'bottom-right',
-      })
-      throw new Error('Request failed during verify email');
-    }
+  async verifyEmail(email: string, signal?: AbortSignal) {
+    const response = await axios.post(`${API_BASE_URL}/verify_email`, { email: email.toLowerCase() }, { ...authRequest, signal });
+    return response.data;
   },
 
   async refresh() {

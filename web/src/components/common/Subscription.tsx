@@ -2,13 +2,17 @@ import React, { useEffect } from 'react'
 import { Button, Text, VStack, Link } from '@chakra-ui/react'
 import { configs } from '../../constants'
 import { useSelector } from 'react-redux'
-import { RootState } from '../../state/store'
+import { RootState, store, isCurrentSidebarSession } from '../../state/store'
 import { HiMiniSparkles } from "react-icons/hi2";
 import { captureEvent, GLOBAL_EVENTS } from '../../tracking'
 
 export const SubscribeButton = () => {
   const auth = useSelector((state: RootState) => state.auth)
-  const logCheckout = () => {
+  const logCheckout = (event: React.FormEvent<HTMLFormElement>) => {
+    if (!isCurrentSidebarSession() || auth !== store.getState().auth) {
+      event.preventDefault()
+      return
+    }
     captureEvent(GLOBAL_EVENTS.billing_checkout)
   }
   return <form onSubmit={logCheckout} action={`${configs.SERVER_BASE_URL}/billing/checkout`} method="post">
@@ -20,7 +24,11 @@ export const SubscribeButton = () => {
 
 export const PortalButton = () => {
   const auth = useSelector((state: RootState) => state.auth)
-  const logPortal = () => {
+  const logPortal = (event: React.FormEvent<HTMLFormElement>) => {
+    if (!isCurrentSidebarSession() || auth !== store.getState().auth) {
+      event.preventDefault()
+      return
+    }
     captureEvent(GLOBAL_EVENTS.billing_portal)
   }
   return <form onSubmit={logPortal} action={`${configs.SERVER_BASE_URL}/billing/portal`} method="post">
