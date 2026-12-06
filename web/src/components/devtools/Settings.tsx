@@ -220,7 +220,7 @@ const SettingsPage = () => {
                 { <Button size="sm" leftIcon={<BiBookBookmark size={14}/>} colorScheme="minusxGreen" variant="solid" as="a" href="https://docs.minusx.ai/en/collections/10790008-minusx-in-metabase" target="_blank">Docs</Button> }
                 { <Button size="sm" leftIcon={<BiWorld size={14}/>} colorScheme="minusxGreen" variant="solid" as="a" href="https://atlas.minusx.ai" target="_blank">Atlas</Button> }
                 { <Button size="sm" leftIcon={<BiCode size={14}/>} colorScheme="minusxGreen" variant="solid" as="a" href="https://minusx.ai/blog" target="_blank">Blog</Button> }
-                { <Button size="sm" leftIcon={<BiSync size={14}/>} colorScheme="minusxGreen" variant="solid" onClick={() => {
+                { <Button size="sm" leftIcon={<BiSync size={14}/>} isDisabled={!toolContext?.dbId} colorScheme="minusxGreen" variant="solid" onClick={() => {
                   syncModels()
                   if (toolContext?.dbId) {
                     processAllMetadata(true, toolContext.dbId)
@@ -228,7 +228,7 @@ const SettingsPage = () => {
                 }}>Resync</Button> }
               </HStack>
               { isEmpty(metadataProcessingCache[dbInfo?.id]) ?
-                <Text fontSize={"xs"} color={"minusxBW.600"}>Syncing...</Text> :
+                <Text fontSize={"xs"} color={"minusxBW.600"}>No metadata sync recorded.</Text> :
                 <Text fontSize={"xs"} color={"minusxGreen.600"}>Last synced: {new Date(metadataProcessingCache[dbInfo?.id].timestamp).toLocaleString()}</Text>
               }
             </VStack>

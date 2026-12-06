@@ -26,8 +26,8 @@ import {
 import logo from '../../assets/img/logo.svg'
 import React, { forwardRef, useEffect } from 'react'
 import {DevToolsToggle} from '../devtools/Settings'
-import TaskUI from './TaskUI'
-import { BiCog, BiMessage, BiMessageAdd, BiFolder, BiFolderOpen, BiSolidLockAlt, BiSolidStar, BiSolidRocket, BiChevronDown, BiSolidMapAlt, BiCode, BiSolidBusiness } from 'react-icons/bi'
+import { ChatSection } from './Chat'
+import { BiCog, BiMessage, BiFolder, BiFolderOpen, BiSolidLockAlt, BiSolidStar, BiSolidRocket, BiChevronDown, BiSolidMapAlt, BiCode, BiSolidBusiness } from 'react-icons/bi'
 import { BsFillPatchQuestionFill } from "react-icons/bs";
 
 import { useSelector } from 'react-redux'
@@ -50,8 +50,6 @@ import { setAvailableAssets, setAssetsLoading, setUserCompanies, setUserTeams } 
 import { Markdown } from './Markdown'
 import { getMXToken, setMinusxMode, setStyle, toggleMinusXRoot } from '../../app/rpc'
 import { configs } from '../../constants'
-import { abortPlan, startNewThread, updateThreadID, setPlanningMessage, appendStreamingContent, appendStreamingToolCall } from '../../state/chat/reducer'
-import { intelligentThreadStart } from '../../helpers/threadHistory'
 
 // Agent constants
 const AGENTS = {
@@ -66,7 +64,6 @@ import { toast } from '../../app/toast'
 import { captureEvent, GLOBAL_EVENTS } from '../../tracking'
 import NotificationHandler from './NotificationHandler'
 import { startNotificationPolling } from '../../services/notificationService'
-import { useSocketIO } from '../../hooks/useSocketIO'
 import { useCustomCSS } from '../../hooks/useCustomCSS'
 
 const showNotification = async () => {
@@ -166,17 +163,20 @@ const AppLoggedIn = forwardRef((_props, ref) => {
   const tool = getParsedIframeInfo().tool
   const toolVersion = getParsedIframeInfo().toolVersion
   const isSheets = tool == 'google' && toolVersion == 'sheets'
+  const databases = useAppStore(state => state.toolContext?.allDBs)
+  useEffect(() => {
+    if (tool !== 'metabase' || !_.isEmpty(databases)) return
+    const timer = setInterval(() => { void getApp().triggerStateUpdate() }, 600)
+    return () => clearInterval(timer)
+  }, [tool, databases])
   const { data: userState, isLoading } = useGetUserStateQuery({})
   const { data: atlasData, isLoading: atlasLoading, error: atlasError } = useGetAtlasMeQuery()
-  const thread = useSelector((state: RootState) => state.chat.activeThread)
-  const activeThread = useSelector((state: RootState) => state.chat.threads[thread])
-  const taskInProgress = !(activeThread.status == 'FINISHED')
   console.log('userState is', isLoading, userState)
 //   const metabaseMode = useSelector((state: RootState) => state.settings.aiRules) == '' ? 'Basic' : 'Custom'
   
   // Get JWT token for Socket.io authentication
   const auth = useSelector((state: RootState) => state.auth)
-  const { session_jwt: sessionJwt, profile_id: profileId } = auth
+  const { profile_id: profileId } = auth
   const analystMode = useSelector((state: RootState) => state.settings.analystMode)
   const drMode = useSelector((state: RootState) => state.settings.drMode)
   const currentAgent: AgentType = analystMode ? AGENTS.EXPLORER : drMode ? AGENTS.SIMPLE : AGENTS.CLASSIC
@@ -233,84 +233,6 @@ const AppLoggedIn = forwardRef((_props, ref) => {
     }
   }, [auth, atlasData, atlasLoading, atlasError])
   useEffect(() => {
-    dispatch(updateThreadID())
-  }, [])
-
-  // Disabling sockets for now
-  useSocketIO({
-    sessionToken: sessionJwt,
-    onMessage: (message) => {
-      console.log('Socket.io message received:', message);
-      // Handle planning messages
-      if (message?.type === 'message' && message?.content?.agent && message?.conversationID) {
-        const agentName = message.content.agent;
-        const taskId = message.content.task_id;
-
-        // Skip task_id 0 (main agent)
-        if (taskId === 0) {
-          console.warn('[minusx] Socket.io: Skipping message with task_id 0 (main agent)', message);
-          return;
-        }
-
-        dispatch(setPlanningMessage({
-          message: `Running ${agentName}`,
-          conversationID: message.conversationID
-        }));
-        // Also store as a streaming tool call
-        dispatch(appendStreamingToolCall({
-          id: message.id || `tool-${Date.now()}`,
-          agentName: agentName,
-          status: 'DOING',
-          finished: false,
-          conversationID: message.conversationID
-        }));
-      }
-      // Handle streaming content chunks
-      console.log('Message is', message)
-      if (message?.type === 'content' && message?.id && message?.content && message?.conversationID && message?._seq !== undefined) {
-        console.log('Appending to stream')
-        dispatch(appendStreamingContent({
-          id: message.id,
-          chunk: message.content,
-          conversationID: message.conversationID,
-          seq: message._seq?? 0
-        }));
-      } else if (message?.type === 'content') {
-        console.warn('[minusx] Socket.io: Received malformed content message (missing id, content, conversationID, or _seq)', message);
-      }
-
-      // Warn about unhandled message types
-      if (message?.type === 'message' && (!message?.content?.agent || !message?.conversationID)) {
-        console.warn('[minusx] Socket.io: Received malformed message (missing agent or conversationID)', message);
-      } else if (message?.type && message?.type !== 'message' && message?.type !== 'content' && message?.type !== 'system') {
-        console.warn('[minusx] Socket.io: Received message with unhandled type', message);
-      }
-    },
-    onConnect: () => {
-      console.log('Socket.io connected successfully');
-    },
-    onDisconnect: (reason) => {
-      console.log('Socket.io disconnected:', reason);
-    },
-    onError: (error) => {
-      console.log(error.message)
-      console.error('Socket.io connection error:', error);
-    }
-  });
-
-  // Update thread id on start
-  useEffect(() => {
-    intelligentThreadStart(store.getState).then(result => {
-      if (result.restored) {
-        console.log('Restored thread context for SQL:', result.matchingSQL);
-        // Show subtle notification that context was restored
-      }
-    }).catch(error => {
-      console.error('Error in intelligent thread start:', error);
-    });
-  }, []) 
-
-  useEffect(() => {
     if (!auth.is_authenticated || !auth.profile_id) return
     let mounted = true
     const isCurrent = () => mounted && store.getState().auth === auth
@@ -346,14 +268,6 @@ const AppLoggedIn = forwardRef((_props, ref) => {
 //   const isDevToolsOpen = useSelector((state: RootState) => state.settings.isDevToolsOpen)
   const platformShortcut = getPlatformShortcut()
   const width = getParsedIframeInfo().width
-
-  const clearMessages = () => {
-    if (taskInProgress) {
-      dispatch(abortPlan())
-    }
-    // For clear messages, always start a fresh thread (no intelligent restore)
-    dispatch(startNewThread())
-  }
 
   const MXMode = () => {
     const subscribed = useSelector((state: RootState) => state.billing.isSubscribed)
@@ -437,16 +351,6 @@ const AppLoggedIn = forwardRef((_props, ref) => {
                 />
               </Box>
             </Tooltip>
-            <Tooltip hasArrow label="Start New Chat" placement='bottom' borderRadius={5} openDelay={500}>
-              <IconButton
-                variant={'ghost'}
-                colorScheme="minusxGreen"
-                aria-label="Chat"
-                size={'sm'}
-                icon={<Icon as={BiMessageAdd} boxSize={6} />}
-                onClick={clearMessages}
-              />
-            </Tooltip>
           </HStack>
         </HStack>
         <HStack justifyContent={'space-between'} mt={1}>
@@ -488,7 +392,12 @@ const AppLoggedIn = forwardRef((_props, ref) => {
             </HStack> */}
         </HStack>
       </VStack>
-      {sidePanelTabName === 'chat' ? <TaskUI ref={ref} /> : null}
+      {sidePanelTabName === 'chat' && (
+        <VStack align="stretch" flex="1" minH="0" overflowY="auto" w="100%">
+          <Text role="status" py="2">Sidebar chat has been retired. You can still read past conversations.</Text>
+          <ChatSection />
+        </VStack>
+      )}
       {/* {sidePanelTabName === 'context' ? <AdditionalContext /> : null} */}
       {/* {sidePanelTabName === 'settings' ? <Settings /> : null} */}
       <HStack justifyContent="space-between" alignItems="center" width="100%" py="1" aria-label="app-footer">
@@ -597,7 +506,7 @@ const AppBody = forwardRef((_props, ref) => {
     return (
       <HStack zIndex={999999} position={"absolute"} width={"100%"} textAlign={"center"} left={"0px"} bottom={"10px"} justifyContent={"center"}>
         <Text p={2} borderRadius={5} bg={"minusxBW.50"} color='minusxGreen.800' width={"60%"}
-          fontSize="30px" fontWeight={"bold"}>Press Esc to exit "Select & Ask" mode</Text>
+          fontSize="30px" fontWeight={"bold"}>Sidebar chat has been retired. Press Esc to exit selection mode.</Text>
       </HStack>
     )
   }
