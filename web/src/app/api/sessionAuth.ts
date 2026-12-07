@@ -9,6 +9,10 @@ export function attachSessionAuth(client: AxiosInstance, apiBase: string, getSes
         request.signal = AbortSignal.abort();
         return request;
       }
+      if (request.headers.has('X-Embedded-Client-Protocol')) {
+        request.headers.delete('Authorization');
+        return request;
+      }
       const token = getSession();
       if (token) request.headers.set('Authorization', `Bearer ${token}`);
     }

@@ -49,10 +49,13 @@ export default {
     }
   },
 
-  async embedAuth(token: string) {
+  async embedAuth(token: string, signal?: AbortSignal) {
     try {
-      const response = await axios.post(`${API_BASE_URL}/embed`, { token, handle_safely: true }, authRequest);
-      return response.data;
+      const response = await axios.post(`${API_BASE_URL}/embed`, { token, handle_safely: true }, {
+        headers: { ...authRequest.headers, 'X-Embedded-Client-Protocol': '1' },
+        signal, timeout: 5000,
+      });
+      return response.data?.is_failed ? undefined : response.data;
     } catch {
       return undefined;
     }

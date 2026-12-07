@@ -19,6 +19,10 @@ it('limits each request to the current session and the configured API origin', a
   const first = client.post(api + '/planner');
   session = 'second-user';
   expect((await first).data).toBe('Bearer first-user');
+  const exchange = await client.post(api + '/auth/embed', {}, {
+    headers: { 'X-Embedded-Client-Protocol': '1', Authorization: 'Bearer stale' },
+  });
+  expect(exchange.data).toBeNull();
 
   expect((await client.put('https://storage.example.test/upload')).data).toBeNull();
   expect((await client.get('http://api.example.test/path')).data).toBeNull();

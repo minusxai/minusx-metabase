@@ -17,11 +17,13 @@ const addCallback = (id: number, callback: Function) => {
         return callback(payload)
     }
     window.addEventListener('message', handler)
+    return () => window.removeEventListener('message', handler)
 }
 
 export interface SendMessageOptions {
     log_rpc?: boolean
     timeout?: number
+    replyTimeoutMs?: number
 }
 
 export const sendMessage = async <key extends RPCKey>(
@@ -44,7 +46,9 @@ export const sendMessage = async <key extends RPCKey>(
         })
     }
     const start_time = Date.now()
-    addCallback(id, (payload: RPCResponse<key>) => {
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    const removeCallback = addCallback(id, (payload: RPCResponse<key>) => {
+        clearTimeout(deadline)
         if (log_rpc) {
             captureEvent(`${EVENT_RPC_CALLBACK}/${fn}`, {
                 fn,
@@ -66,6 +70,12 @@ export const sendMessage = async <key extends RPCKey>(
             timeout,
             origin
         })
+    }
+    if (options.replyTimeoutMs) {
+      deadline = setTimeout(() => {
+        removeCallback()
+        resolve({ id, type: 'error', error: { message: 'Parent did not respond' } })
+      }, options.replyTimeoutMs)
     }
     window.parent.postMessage({fn, args, id, timeout}, parentTargetOrigin());
   })
