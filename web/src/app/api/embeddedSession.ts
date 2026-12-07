@@ -10,7 +10,22 @@ function claims(token: string) {
   }
 }
 
-function expiresAt(token: string): number {
+function assertionExpiresAt(token: string): number {
+  const payload = claims(token)
+  if (!payload || typeof payload !== 'object') return 0
+  const { iat, exp, nbf } = payload
+  const now = Math.floor(Date.now() / 1000)
+  const maxAge = 3600
+  if (nbf !== undefined && (!Number.isSafeInteger(nbf) || nbf > now)) return 0
+  if (exp !== undefined && (!Number.isSafeInteger(exp) || exp <= now)) return 0
+  if (iat === undefined) {
+    return exp !== undefined && exp <= now + maxAge ? exp * 1000 : 0
+  }
+  if (!Number.isSafeInteger(iat) || iat > now) return 0
+  return Math.min(exp ?? Infinity, iat + maxAge) * 1000
+}
+
+function sessionExpiresAt(token: string): number {
   const expiry = claims(token)?.exp
   return Number.isSafeInteger(expiry) ? expiry * 1000 : 0
 }
@@ -57,7 +72,7 @@ export function observeEmbeddedSession(
         reset('unavailable')
         return
       }
-      const remaining = Math.min(expiresAt(token), expiresAt(result.session_jwt)) - Date.now()
+      const remaining = Math.min(assertionExpiresAt(token), sessionExpiresAt(result.session_jwt)) - Date.now()
       if (remaining <= 0) throw Error()
       phase = 'ready'
       accept(result)
@@ -72,7 +87,7 @@ export function observeEmbeddedSession(
     try {
       const token = await readToken()
       if (!active) return
-      if (!token || expiresAt(token) <= Date.now()) {
+      if (!token || assertionExpiresAt(token) <= Date.now()) {
         owner = null
         if (phase !== 'unavailable') reset('unavailable')
       } else if (token !== owner) {
