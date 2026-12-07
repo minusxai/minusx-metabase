@@ -13,7 +13,7 @@ export function createConcurrencyBaseQuery(
   if (concurrency && !limiters.has(key)) limiters.set(key, pLimit(concurrency))
   const limiter = limiters.get(key)
 
-  return async ({ url, method = 'GET', body, params }, api) => {
+  return async ({ url, method = 'GET', body, params, idempotencyKey }, api) => {
     const getAuth = () => (api.getState() as RootState).auth
     const owner = getAuth()
     const isCurrent = () => owner.is_authenticated && getAuth() === owner && !api.signal.aborted
@@ -24,6 +24,7 @@ export function createConcurrencyBaseQuery(
       try {
         const result = await axios({
           url: `${baseUrl}/${url}`, method, data: body, params, signal: api.signal,
+          headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
         })
         return isCurrent() ? { data: result.data } : discarded
       } catch (error: any) {
