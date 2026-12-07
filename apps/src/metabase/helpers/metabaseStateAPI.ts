@@ -75,7 +75,7 @@ export async function getSelectedDbId(): Promise<number | undefined> {
             if (non_sample_dbs.length > 1) {
                 console.log('More than one DB found', non_sample_dbs);
             }
-            else {
+            else if (non_sample_dbs.length === 1) {
                 dbId = non_sample_dbs[0][1].id;
             }
         }
