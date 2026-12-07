@@ -79,6 +79,16 @@ import { MetabaseContext } from 'apps/types';
 import cronstrue from 'cronstrue';
 import { TIMEZONE_OPTIONS, formatTimestampInTimezone, validateCronExpression } from '../../helpers/timezones';
 
+function reportActionError(error: unknown): string {
+  if (error && typeof error === 'object' && 'status' in error) {
+    if (!error.status || error.status === 409 || error.status === 502) {
+      return 'The outcome is unconfirmed. Check the run history before trying again.';
+    }
+    return `Request failed (HTTP ${error.status}).`;
+  }
+  return error instanceof Error ? error.message : 'Check the run history.';
+}
+
 const useAppStore = getApp().useStore();
 
 // Type for scheduled report content
@@ -382,6 +392,7 @@ export const Reports: React.FC = () => {
 
     try {
       const result = await executeJob({
+        idempotencyKey: crypto.randomUUID(),
         assetIds: [assetId],
         isForced,
         sendEmail
@@ -407,8 +418,8 @@ export const Reports: React.FC = () => {
       }
     } catch (error) {
       toast({
-        title: 'Failed to execute job',
-        description: error instanceof Error ? error.message : 'Unknown error',
+        title: 'Unable to confirm report action',
+        description: reportActionError(error),
         status: 'error',
         duration: 5000,
         isClosable: true
@@ -418,10 +429,10 @@ export const Reports: React.FC = () => {
 
   const handleSendEmail = async (runId: number) => {
     try {
-      await sendJobEmail(runId).unwrap();
+      const result = await sendJobEmail({ runId, idempotencyKey: crypto.randomUUID() }).unwrap();
       toast({
-        title: 'Email sent successfully',
-        status: 'success',
+        title: `Email provider accepted ${result.successful_emails} of ${result.total_emails} messages`,
+        status: result.successful_emails > 0 && result.failed_emails === 0 ? 'success' : 'warning',
         duration: 3000,
         isClosable: true
       });
@@ -431,8 +442,8 @@ export const Reports: React.FC = () => {
       }
     } catch (error) {
       toast({
-        title: 'Failed to send email',
-        description: error instanceof Error ? error.message : 'Unknown error',
+        title: 'Unable to confirm report action',
+        description: reportActionError(error),
         status: 'error',
         duration: 5000,
         isClosable: true

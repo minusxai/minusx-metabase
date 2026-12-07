@@ -86,6 +86,13 @@ export interface JobExecuteRequest {
   send_email: boolean
 }
 
+export interface ReportEmailResult {
+  run_id: number
+  total_emails: number
+  successful_emails: number
+  failed_emails: number
+}
+
 export interface JobExecuteResponse {
   job_runs: JobRun[]
   total_jobs: number
@@ -129,9 +136,10 @@ export const atlasApi = createApi({
       providesTags: ['User', 'Assets'],
     }),
     // Job endpoints
-    executeJob: builder.mutation<JobExecuteResponse, { assetIds: string[], isForced?: boolean, sendEmail?: boolean }>({
-      query: ({ assetIds, isForced = false, sendEmail = false }) => ({
+    executeJob: builder.mutation<JobExecuteResponse, { idempotencyKey: string, assetIds: string[], isForced?: boolean, sendEmail?: boolean }>({
+      query: ({ idempotencyKey, assetIds, isForced = false, sendEmail = false }) => ({
         url: '../jobs/execute',
+        idempotencyKey,
         method: 'POST',
         body: {
           job_ids: assetIds,
@@ -159,12 +167,13 @@ export const atlasApi = createApi({
       },
       providesTags: (result, error, jobId) => [{ type: 'JobRuns' as const, id: jobId }],
     }),
-    sendJobEmail: builder.mutation<AtlasApiResponse<any>, number>({
-      query: (runId) => ({
+    sendJobEmail: builder.mutation<ReportEmailResult, { runId: number, idempotencyKey: string }>({
+      query: ({ runId, idempotencyKey }) => ({
+        idempotencyKey,
         url: `../jobs/${runId}/send_email`,
         method: 'POST',
       }),
-      invalidatesTags: (result, error, runId) => [{ type: 'JobRuns' as const }],
+      invalidatesTags: ['JobRuns'],
     }),
     createAsset: builder.mutation<AtlasApiResponse<{ asset: AssetInfo }>, {
       companySlug: string
