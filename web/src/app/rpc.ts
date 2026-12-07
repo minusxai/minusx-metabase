@@ -121,7 +121,7 @@ export const fetchData = (
 }
   
 export const queryURL = () => sendMessage('queryURL', [])
-export const getMXToken = () => sendMessage('getMXToken', [])
+export const getMXToken = () => sendMessage('getMXToken', [], { replyTimeoutMs: 2500 })
 export const getMetabaseState = (path: Parameters<typeof get>[1]) =>
   sendMessage('getMetabaseState', [path], { log_rpc: false })
 export const dispatchMetabaseAction = (type: string, payload?: any, meta?: any) =>

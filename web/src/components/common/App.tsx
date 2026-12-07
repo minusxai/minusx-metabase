@@ -32,11 +32,12 @@ import { BsFillPatchQuestionFill } from "react-icons/bs";
 
 import { useSelector } from 'react-redux'
 import { login, register } from '../../state/auth/reducer'
-import { dispatch, logoutState, resetState } from '../../state/dispatch'
+import { dispatch, logoutState } from '../../state/dispatch'
 import {auth as authModule} from '../../app/api'
+import { observeEmbeddedSession } from '../../app/api/embeddedSession'
 import { startSessionRefresh } from '../../app/api/sessionRefresh'
 import Auth from './Auth'
-import _, { attempt } from 'lodash'
+import _ from 'lodash'
 import { updateAppMode, setAnalystMode, setDRMode, setCurrentEmail, updateNotifyUserStatus } from '../../state/settings/reducer'
 import { DevToolsBox } from '../devtools';
 import { RootState, store } from '../../state/store'
@@ -448,43 +449,20 @@ const AppBody = forwardRef((_props, ref) => {
   //   borderLeftColor={"minusxBW.500"} borderRightColor={"transparent"}
   //   borderTopColor={"minusxBW.500"} borderBottomColor={"minusxBW.500"}/>
   // )
-  const currentEmail = useSelector((state: RootState) => state.settings.currentEmail) 
-
+  const [embedPhase, setEmbedPhase] = React.useState<'checking' | 'unavailable' | 'ready'>('checking')
+  const [attempt, setAttempt] = React.useState(0)
   useEffect(() => {
-    let tries = 1
-    const checkToken = async () => {
-      const mx_token = await getMXToken()
-      
-      if (mx_token) {
-        try {
-          const embedAuthResult = await authModule.embedAuth(mx_token)
-          const { session_jwt, profile_id, email, is_failed } = embedAuthResult
-          if (is_failed) {
-            return
-          }
-          if (email != currentEmail) {
-            resetState()
-            setMinusxMode('open-sidepanel')
-          }
-          dispatch(login({
-            session_jwt,
-            profile_id,
-            email,
-          }))
-          dispatch(setCurrentEmail(email))
-          return
-        } catch (error) {
-          console.error('Failed to authenticate embed token:', error)
-        }
-      }
-      if (tries < 3) {
-        setTimeout(checkToken, (tries++) * 1000)
-      }
-    }
-    if (isEmbedded) {
-      checkToken()
-    }
-  }, [])
+    if (!isEmbedded) return
+    return observeEmbeddedSession(getMXToken, authModule.embedAuth, phase => {
+      dispatch({ type: 'embed/session-cleared' })
+      setEmbedPhase(phase)
+    }, session => {
+      dispatch(login(session))
+      dispatch(setCurrentEmail(session.email))
+      setMinusxMode('open-sidepanel')
+      setEmbedPhase('ready')
+    })
+  }, [isEmbedded, attempt])
   useEffect(() => {
     if (notifyUserStatus == 'complete') {
       return
@@ -498,6 +476,13 @@ const AppBody = forwardRef((_props, ref) => {
     }
   }, [isAppOpen, notifyUserStatus, auth.is_authenticated])
 
+  if (isEmbedded && (embedPhase !== 'ready' || !auth.is_authenticated)) {
+    const pending = embedPhase === 'checking'
+    return <VStack role="status" p={4}>
+      <Text>{pending ? 'Verifying your account…' : 'Your host could not verify your account.'}</Text>
+      {!pending && <Button onClick={() => { setEmbedPhase('checking'); setAttempt(value => value + 1) }}>Retry</Button>}
+    </VStack>
+  }
   if (!auth.is_authenticated) {
     return <Auth key={auth.session_jwt} />
   }

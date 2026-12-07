@@ -16,6 +16,7 @@ import configsReducer from './configs/reducer'
 import { userStateApi } from '../app/api/userStateApi'
 import { atlasApi } from '../app/api/atlasApi'
 import { get } from 'lodash'
+import { previouslyEmbedded } from '../app/api/embeddedSession'
 import { getParsedIframeInfo } from '../helpers/origin'
 
 const combineReducerInput = {
@@ -46,6 +47,9 @@ const rootReducer = (state: any, action: any): ReturnType<typeof combinedReducer
         // Give a direct account switch the same clean start as logging out and signing in.
         updatedState = { configs: state.configs };
       }
+      break;
+    case 'embed/session-cleared':
+      updatedState = { configs: state?.configs }
       break;
     case 'reset':
       updatedState = {
@@ -635,18 +639,22 @@ const migrations = {
   72: (state: RootState) => {
     if (!state.chat?.threads) return state
     return { ...state, chat: finishArchivedTurns(state.chat) }
-  }
+  },
+  // Older frames saved host-authenticated accounts in ordinary browser storage.
+  73: (state: RootState) => previouslyEmbedded(state.auth?.session_jwt) ? undefined : state,
 }
 
 const BLACKLIST = ['billing', 'cache', userStateApi.reducerPath, atlasApi.reducerPath]
 
-const persistence = createSessionPersistence(availableStorage(), () => window.location.reload(), BLACKLIST)
+const embeddedFrame = String(getParsedIframeInfo().isEmbedded) === 'true'
+// Embedded frames get their identity from their current host, never from browser storage.
+const persistence = createSessionPersistence(embeddedFrame ? undefined : availableStorage(), () => window.location.reload(), BLACKLIST)
 export const isCurrentSidebarSession = persistence.isCurrent
 window.addEventListener('storage', () => persistence.isCurrent())
 window.addEventListener('pageshow', () => persistence.isCurrent())
 const persistConfig = {
   key: 'root',
-  version: 72,
+  version: 73,
   storage: persistence.storage,
   blacklist: BLACKLIST,
   // @ts-ignore
