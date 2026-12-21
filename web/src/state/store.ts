@@ -8,6 +8,7 @@ import { availableStorage, createSessionPersistence } from './sessionPersistence
 import { persistReducer, createMigrate } from 'redux-persist'
 import logger from 'redux-logger'
 import { configs } from '../constants'
+import { plannerListener } from '../planner/planner'
 import billing from './billing/reducer'
 import semanticLayer from './semantic-layer/reducer'
 import cache from './cache/reducer'
@@ -40,8 +41,10 @@ const rootReducer = (state: any, action: any): ReturnType<typeof combinedReducer
 
   switch (action.type) {
     case addUserMessage.type:
-      // Previously installed host controls may still try to start a retired turn.
-      return state
+      // Host controls may still try to submit outside the embedded Metabase sidebar.
+      if (!sidebarChatEnabled || !state?.auth?.is_authenticated || !state.auth.profile_id ||
+          state.chat.threads[state.chat.activeThread]?.status !== 'FINISHED') return state
+      break;
     case login.type:
       if (state?.auth?.is_authenticated && state.auth.profile_id !== action.payload.profile_id) {
         // Give a direct account switch the same clean start as logging out and signing in.
@@ -646,7 +649,9 @@ const migrations = {
 
 const BLACKLIST = ['billing', 'cache', userStateApi.reducerPath, atlasApi.reducerPath]
 
-const embeddedFrame = String(getParsedIframeInfo().isEmbedded) === 'true'
+const iframeInfo = getParsedIframeInfo()
+const embeddedFrame = String(iframeInfo.isEmbedded) === 'true'
+export const sidebarChatEnabled = embeddedFrame && iframeInfo.tool === 'metabase'
 // Embedded frames get their identity from their current host, never from browser storage.
 const persistence = createSessionPersistence(embeddedFrame ? undefined : availableStorage(), () => window.location.reload(), BLACKLIST)
 export const isCurrentSidebarSession = persistence.isCurrent
@@ -673,6 +678,7 @@ export const store = configureStore({
     const defaults = getDefaultMiddleware()
     const withPlannerAndCatalogListener = defaults
       .prepend(eventListener.middleware)
+      .prepend(plannerListener.middleware)
       .concat(userStateApi.middleware)
       .concat(atlasApi.middleware)
       .prepend(persistence.middleware)

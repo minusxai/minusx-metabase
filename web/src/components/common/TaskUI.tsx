@@ -20,13 +20,11 @@ import { BiTable, BiStopCircle, BiMemoryCard, BiGroup, BiSolidCheckCircle, BiSol
 import {  BsDatabaseCheck } from 'react-icons/bs'
 import chat from '../../chat/chat'
 import _, { every, get, isEmpty, isEqual, isUndefined, pick, sortBy } from 'lodash'
-import { abortPlan, clearTasks, startNewThread, updateLastWarmedOn, cloneThreadFromHistory } from '../../state/chat/reducer'
+import { abortPlan, clearTasks, startNewThread, cloneThreadFromHistory } from '../../state/chat/reducer'
 import { resetThumbnails, setInstructions as setTaskInstructions } from '../../state/thumbnails/reducer'
 import { setSuggestQueries } from '../../state/settings/reducer'
 import { RootState } from '../../state/store'
 import { getSuggestions } from '../../helpers/LLM/remote'
-import { getConversationSignal } from '../../planner/conversationSignal'
-import { simplePlan } from '../../planner/simplePlan'
 import { Thumbnails } from './Thumbnails'
 import { UserConfirmation } from './UserConfirmation'
 import { Clarification } from './Clarification'
@@ -65,12 +63,10 @@ const LOW_CREDITS_THRESHOLD = 15
 const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
   const currentTool = getParsedIframeInfo().tool
   const currentToolVersion = getParsedIframeInfo().toolVersion
-  const instructions = useSelector((state: RootState) => state.thumbnails.instructions)
   const [metaQuestion, setMetaQuestion] = useState<string>("")
   const thumbnails = useSelector((state: RootState) => state.thumbnails.thumbnails)
   const thread = useSelector((state: RootState) => state.chat.activeThread)
   const activeThread = useSelector((state: RootState) => state.chat.threads[thread])
-  const lastWarmedOn = useSelector((state: RootState) => state.chat.last_warmed_on)
   const totalThreads = useSelector((state: RootState) => state.chat.threads.length)
   const suggestQueries = useSelector((state: RootState) => state.settings.suggestQueries)
   const demoMode = useSelector((state: RootState) => state.settings.demoMode)
@@ -178,18 +174,6 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
   const [isChangedByDb, setIsChangedByDb] = React.useState<Record<number, boolean>>({}) 
 
 
-  const allDBs = get(toolContext, 'allDBs', [])
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (isEmpty(allDBs)) {
-        app.triggerStateUpdate()
-      } else {
-        clearInterval(interval)
-      }
-    }, 600)
-    return () => clearInterval(interval)
-  }, [allDBs])
-
   useEffect(() => {
     const currentDbId = dbInfo?.id
     if (!isEmpty(relevantTables) && currentDbId) {
@@ -217,33 +201,6 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
       setIsChangedByDb(prev => ({ ...prev, [currentDbId]: true }))
     }
   }, [relevantTables, dbInfo?.id])
-
-  // Debounced instructions update logic moved to ChatInputArea component
-
-  // Prewarm logic
-  useEffect(() => {
-    if (instructions.length <= 5) {
-      return; // Don't prewarm if input too short or already prewarming
-    }
-
-    const HRS_THRESHOLD = 1 * 1000 * 60 * 60;
-    const now = Date.now();
-
-    // Check if we should prewarm (only check last_warmed_on)
-    const shouldPrewarm = !lastWarmedOn || lastWarmedOn == 0 || (now - lastWarmedOn) > HRS_THRESHOLD;
-
-    if (shouldPrewarm) {
-      dispatch(updateLastWarmedOn());
-      // Fire-and-forget prewarm request
-      const signal = getConversationSignal()
-      app.getPlannerConfig().then(plannerConfig => {
-        if (signal.aborted) return
-        simplePlan(signal, plannerConfig, true) // isPrewarm = true
-          .catch(error => console.warn('Prewarm failed:', error)); // Don't show error to user
-      });
-      // Update last_warmed_on immediately and reset prewarming state
-    }
-  }, [instructions, lastWarmedOn]);
 
   const clearMessages = () => {
     if (taskInProgress) {
@@ -418,8 +375,8 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
 //   }, [messages, taskInProgress, setSuggestionsDebounced, suggestQueries]);
 
   useEffect(() => {
-    if (!taskInProgress && ref?.current) {
-      ref.current.focus();
+    if (!taskInProgress && ref && typeof ref !== 'function') {
+      ref.current?.focus();
     }
     stopRecording()
   }, [taskInProgress]);
@@ -470,7 +427,7 @@ const TaskUI = forwardRef<HTMLTextAreaElement>((_props, ref) => {
             return {
                 inputBox: false,
                 alert: {
-                    message: toolEnabled.reason || "MinusX is not enabled for this app.",
+                    message: toolEnabled?.reason || "MinusX is not enabled for this app.",
                     type: "error",
                     title: "MinusX unavailable on this page!"
                 }

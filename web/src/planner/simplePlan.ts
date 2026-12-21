@@ -53,6 +53,7 @@ export async function simplePlan(signal: AbortSignal, plannerConfig: SimplePlann
     const endTime = Date.now()
     const debugContent = { latency: endTime - startTime }
     chat.addActionPlanFromLlmResponseV2(llmResponseV2, debugContent)
+    return Boolean(llmResponseV2.pending_tool_calls?.length)
   } else {
     // Use V1 API
     const prompts = {
