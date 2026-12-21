@@ -297,6 +297,7 @@ export async function planActionsRemoteV2({
   // Build request payload
   // Only send user_message on first call (when no completed_tool_calls)
   const payload: any = {
+    request_id: crypto.randomUUID(),
     conversationID,
     tasks_id,
     user_message: completed_tool_calls.length > 0 ? null : user_message,

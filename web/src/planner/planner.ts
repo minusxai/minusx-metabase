@@ -6,13 +6,10 @@ import { cotPlan } from './cotPlan';
 import type { RootState, AppDispatch } from '../state/store';
 import { toast } from '../app/toast';
 import { isAxiosError } from 'axios';
-import axios from 'axios';
 import { getApp } from '../helpers/app';
 import { ToolPlannerConfig } from 'apps/types';
 import { cancelConversationWork } from './conversationSignal';
 import { performActions } from './plannerActions';
-import { getParsedIframeInfo } from '../helpers/origin';
-import { configs } from '../constants';
 export const plannerListener = createListenerMiddleware();
 function shouldContinue(getState: () => RootState) {
   const state = getState()
@@ -82,8 +79,8 @@ const startListening = plannerListener.startListening.withTypes<
 
 startListening({
   predicate: (action, current, previous) => (
-    addUserMessage.match(action) || abortPlan.match(action) ||
-    ['logout', 'reset', 'upload_state', 'persist/REHYDRATE'].includes(action.type) ||
+    (addUserMessage.match(action) && current.chat !== previous.chat) || abortPlan.match(action) ||
+    ['logout', 'reset', 'embed/session-cleared', 'upload_state', 'persist/REHYDRATE'].includes(action.type) ||
     current.auth.is_authenticated !== previous.auth.is_authenticated ||
     current.auth.profile_id !== previous.auth.profile_id ||
     current.chat.activeThread !== previous.chat.activeThread ||
@@ -106,28 +103,16 @@ startListening({
       try {
         dispatch(setActiveThreadStatus('PLANNING'));
         const plannerConfig = await listenerApi.pause(getApp().getPlannerConfig())
-        signal.throwIfAborted()
-        // do planning
-        await listenerApi.pause(plan(signal, plannerConfig));
-        // do tool execution
-        signal.throwIfAborted()
-        dispatch(setActiveThreadStatus('EXECUTING'));
-        await listenerApi.pause(performActions(signal));
-        console.log("done with perform actions")
-        // check if we need to continue tool calls. maybe should have a counter
-        // here to limit the number of iterations?
-        let _steps = 0
-        const MAX_STEPS = 12
-        while (!signal.aborted && shouldContinue(getState)) {
-          _steps += 1
-          if (_steps > MAX_STEPS) {
-            break
-          }
+        const maxPlannerRequests = 13
+        for (let step = 0; step < maxPlannerRequests; step++) {
+          signal.throwIfAborted()
           dispatch(setActiveThreadStatus('PLANNING'));
-          await listenerApi.pause(plan(signal, plannerConfig));
+          const hasPendingToolCalls = await listenerApi.pause(plan(signal, plannerConfig));
           signal.throwIfAborted()
           dispatch(setActiveThreadStatus('EXECUTING'));
           await listenerApi.pause(performActions(signal));
+          // A V2 continuation follows fresh pending tools, never an earlier plan.
+          if (!(hasPendingToolCalls ?? shouldContinue(getState))) break
         }
       } catch (err) {
         if (signal.aborted || err instanceof TaskAbortError) {
@@ -141,21 +126,6 @@ startListening({
           description += ";" + String(err.message)
         }
         
-        // Capture error to backend for analysis
-        try {
-          const iframeParams = getParsedIframeInfo()
-          axios.post(`${configs.SERVER_BASE_URL}/user_state/capture_error`, {
-            error_description: description,
-            iframe_params: iframeParams
-          }).catch(captureErr => {
-            // Silently handle capture errors to avoid cascading failures
-            console.warn("Failed to capture error:", captureErr)
-          })
-        } catch (captureErr) {
-          // Silently handle any errors in the capture process
-          console.warn("Error in capture process:", captureErr)
-        }
-
         // shorten it if it's too long
         description = description.length > 1000 ? description.substring(0, 1000) + '...' : description
         // log it

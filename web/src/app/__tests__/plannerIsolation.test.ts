@@ -28,7 +28,7 @@ vi.mock('axios', () => ({ default: { post: io.post }, isAxiosError: () => false 
 
 function makeStore() {
   const reduce = (state: {chat: ReturnType<typeof chat>, auth: ReturnType<typeof auth>, settings: {}} | undefined, action: UnknownAction) => {
-    if (action.type === 'logout') state = undefined
+    if (action.type === 'logout' || action.type === 'embed/session-cleared') state = undefined
     return { chat: chat(state?.chat, action), auth: auth(state?.auth, action), settings: {} }
   }
   const store = configureStore({ reducer: reduce, middleware: defaults => defaults().prepend(plannerListener.middleware) })
@@ -55,7 +55,7 @@ beforeEach(() => {
   io.runAction.mockResolvedValue({ type: 'BLANK', content: 'result' })
 })
 
-it.each(['thread', 'account', 'same-account relogin', 'direct profile change', 'abort'])(
+it.each(['thread', 'account', 'same-account relogin', 'direct profile change', 'embedded identity cleared', 'abort'])(
   'drops a delayed planner reply across %s and leaves the next turn usable', async transition => {
     const store = makeStore()
     store.dispatch(turn('a'))
@@ -70,6 +70,9 @@ it.each(['thread', 'account', 'same-account relogin', 'direct profile change', '
     } else if (transition === 'abort') {
       store.dispatch(abortPlan())
     } else if (transition === 'direct profile change') {
+      store.dispatch(turn('b'))
+    } else if (transition === 'embedded identity cleared') {
+      store.dispatch({ type: 'embed/session-cleared' })
       store.dispatch(turn('b'))
     } else {
       store.dispatch({ type: 'logout' })
@@ -143,6 +146,18 @@ it('completes tools and their continuation across a same-profile token renewal',
   expect(io.runAction).toHaveBeenCalledTimes(2)
   expect(io.planner).toHaveBeenCalledTimes(2)
   expect(store.getState().chat.threads[0].messages.filter(m => m.role === 'tool').map(m => m.action.status)).toEqual(['SUCCESS', 'SUCCESS', 'SUCCESS'])
+})
+
+it('does not repost tool results when a V2 continuation returns no further tools', async () => {
+  const store = makeStore()
+  store.dispatch(turn('a'))
+  io.planner.mockResolvedValueOnce(pending).mockResolvedValue({})
+
+  store.dispatch(message())
+  await vi.waitFor(() => expect(store.getState().chat.threads[0].status).toBe('FINISHED'))
+
+  expect(io.runAction).toHaveBeenCalledTimes(2)
+  expect(io.planner).toHaveBeenCalledTimes(2)
 })
 
 it('cancels confirmation and clarification without accepting or closing prompts in a new thread', async () => {

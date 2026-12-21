@@ -65,7 +65,7 @@ if (configs.IS_DEV) {
     setTimeout(show, 800)
 })()
 
-const initRPCSync = (ref: React.RefObject<HTMLInputElement>) => {
+const initRPCSync = (ref: React.RefObject<HTMLTextAreaElement>) => {
     window.addEventListener('message', (event) => {
         if (!isParentMessage(event)) return
         const rpcEvent = event.data
@@ -139,7 +139,7 @@ const checkDiagnostics = async () => {
     captureEvent(GLOBAL_EVENTS.diagnostics, payload)
 }
 
-const init = _.once((mode: string, ref: React.RefObject<HTMLInputElement>, isAppOpen: boolean) => {
+const init = _.once((mode: string, ref: React.RefObject<HTMLTextAreaElement>, isAppOpen: boolean) => {
     initEventListener();
     dispatch(setIframeInfo(getParsedIframeInfo()))
     getApp().setup()
@@ -181,7 +181,7 @@ function ProviderApp() {
     const email = useSelector((state: RootState) => state.auth.email)
     const isAppOpen = useSelector((state: RootState) => state.settings.isAppOpen)
    
-    const ref = useRef<HTMLInputElement>(null)
+    const ref = useRef<HTMLTextAreaElement>(null)
     const activeThread = useSelector((state: RootState) => state.chat.threads[state.chat.activeThread])
     init(mode, ref, isAppOpen)
     

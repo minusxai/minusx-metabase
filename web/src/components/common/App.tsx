@@ -27,7 +27,8 @@ import logo from '../../assets/img/logo.svg'
 import React, { forwardRef, useEffect } from 'react'
 import {DevToolsToggle} from '../devtools/Settings'
 import { ChatSection } from './Chat'
-import { BiCog, BiMessage, BiFolder, BiFolderOpen, BiSolidLockAlt, BiSolidStar, BiSolidRocket, BiChevronDown, BiSolidMapAlt, BiCode, BiSolidBusiness } from 'react-icons/bi'
+import TaskUI from './TaskUI'
+import { BiCog, BiMessage, BiMessageAdd, BiFolder, BiFolderOpen, BiSolidLockAlt, BiSolidStar, BiSolidRocket, BiChevronDown, BiSolidMapAlt, BiCode, BiSolidBusiness } from 'react-icons/bi'
 import { BsFillPatchQuestionFill } from "react-icons/bs";
 
 import { useSelector } from 'react-redux'
@@ -40,7 +41,8 @@ import Auth from './Auth'
 import _ from 'lodash'
 import { updateAppMode, setAnalystMode, setDRMode, setCurrentEmail, updateNotifyUserStatus } from '../../state/settings/reducer'
 import { DevToolsBox } from '../devtools';
-import { RootState, store } from '../../state/store'
+import { RootState, sidebarChatEnabled, store } from '../../state/store'
+import { startNewThread } from '../../state/chat/reducer'
 import { getPlatformShortcut } from '../../helpers/platformCustomization'
 import { getParsedIframeInfo } from '../../helpers/origin'
 import { getApp } from '../../helpers/app'
@@ -160,7 +162,7 @@ You can activate the MinusX Sheets add-on from the extensions menu:
 }
 
 
-const AppLoggedIn = forwardRef((_props, ref) => {
+const AppLoggedIn = forwardRef<HTMLTextAreaElement>((_props, ref) => {
   const tool = getParsedIframeInfo().tool
   const toolVersion = getParsedIframeInfo().toolVersion
   const isSheets = tool == 'google' && toolVersion == 'sheets'
@@ -175,7 +177,6 @@ const AppLoggedIn = forwardRef((_props, ref) => {
   console.log('userState is', isLoading, userState)
 //   const metabaseMode = useSelector((state: RootState) => state.settings.aiRules) == '' ? 'Basic' : 'Custom'
   
-  // Get JWT token for Socket.io authentication
   const auth = useSelector((state: RootState) => state.auth)
   const { profile_id: profileId } = auth
   const analystMode = useSelector((state: RootState) => state.settings.analystMode)
@@ -352,6 +353,18 @@ const AppLoggedIn = forwardRef((_props, ref) => {
                 />
               </Box>
             </Tooltip>
+            {sidebarChatEnabled && (
+              <Tooltip hasArrow label="Start New Chat" placement="bottom" borderRadius={5} openDelay={500}>
+                <IconButton
+                  variant="ghost"
+                  colorScheme="minusxGreen"
+                  aria-label="Start New Chat"
+                  size="sm"
+                  icon={<Icon as={BiMessageAdd} boxSize={6} />}
+                  onClick={() => dispatch(startNewThread())}
+                />
+              </Tooltip>
+            )}
           </HStack>
         </HStack>
         <HStack justifyContent={'space-between'} mt={1}>
@@ -393,12 +406,12 @@ const AppLoggedIn = forwardRef((_props, ref) => {
             </HStack> */}
         </HStack>
       </VStack>
-      {sidePanelTabName === 'chat' && (
+      {sidePanelTabName === 'chat' && (sidebarChatEnabled ? <TaskUI ref={ref} /> : (
         <VStack align="stretch" flex="1" minH="0" overflowY="auto" w="100%">
           <Text role="status" py="2">Sidebar chat has been retired. You can still read past conversations.</Text>
           <ChatSection />
         </VStack>
-      )}
+      ))}
       {/* {sidePanelTabName === 'context' ? <AdditionalContext /> : null} */}
       {/* {sidePanelTabName === 'settings' ? <Settings /> : null} */}
       <HStack justifyContent="space-between" alignItems="center" width="100%" py="1" aria-label="app-footer">
@@ -413,7 +426,7 @@ const AppLoggedIn = forwardRef((_props, ref) => {
 })
 
 
-const AppBody = forwardRef((_props, ref) => {
+const AppBody = forwardRef<HTMLTextAreaElement>((_props, ref) => {
   const auth = useSelector((state: RootState) => state.auth)
   const appMode = useSelector((state: RootState) => state.settings.appMode)
   const isDevToolsOpen = useSelector((state: RootState) => state.settings.isDevToolsOpen)
@@ -491,7 +504,9 @@ const AppBody = forwardRef((_props, ref) => {
     return (
       <HStack zIndex={999999} position={"absolute"} width={"100%"} textAlign={"center"} left={"0px"} bottom={"10px"} justifyContent={"center"}>
         <Text p={2} borderRadius={5} bg={"minusxBW.50"} color='minusxGreen.800' width={"60%"}
-          fontSize="30px" fontWeight={"bold"}>Sidebar chat has been retired. Press Esc to exit selection mode.</Text>
+          fontSize="30px" fontWeight={"bold"}>
+          {sidebarChatEnabled ? 'Press Esc to exit selection mode.' : 'Sidebar chat has been retired. Press Esc to exit selection mode.'}
+        </Text>
       </HStack>
     )
   }
@@ -510,7 +525,7 @@ const AppBody = forwardRef((_props, ref) => {
   }
 })
 
-const App = forwardRef((_props, ref) => {
+const App = forwardRef<HTMLTextAreaElement>((_props, ref) => {
   return <HStack gap={0} height={"100vh"} id="minusx-iframe-content" float={"right"}>
     <AppBody ref={ref} />
   </HStack>
