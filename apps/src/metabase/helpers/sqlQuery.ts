@@ -198,8 +198,8 @@ export const applySQLEdits = (sql: string, edits: SQLEdits): string => {
         // Replace all occurrences of old_sql with new_sql
         updatedSQL = updatedSQL.split(old_sql).join(new_sql);
       } else {
-        // Replace only the first occurrence of old_sql with new_sql
-        updatedSQL = updatedSQL.replace(old_sql, new_sql);
+        // A callback keeps replacement tokens such as $$ and $& literal.
+        updatedSQL = updatedSQL.replace(old_sql, () => new_sql);
       }
     }
     return updatedSQL;
